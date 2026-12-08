@@ -335,7 +335,9 @@ def portal_client(enabled):
     return client
 
 
-async def test_full_refresh_only_ever_issues_get_requests():
+async def test_full_refresh_only_ever_issues_get_requests(freezer):
+    # The synthetic activities expire; keep this request-method test on their date.
+    freezer.move_to(NOW)
     client = portal_client(list(DATA_KEYS))
     result = await client.async_fetch_all()
     assert result[PARENT_APPROVALS]["by_student"][TEST_CHILD_A][0]["status"] == STATUS_PENDING
