@@ -843,6 +843,8 @@ class MashovListSensor(MashovStudentEntity, SensorEntity):
                 # Keep all other fields
                 cleaned[key] = value
 
+        if self._data_key == "homework":
+            cleaned.setdefault("files", [])
         return cleaned
 
     def _limit_items_for_storage(self, items: list, max_items: int) -> list:

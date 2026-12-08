@@ -54,6 +54,20 @@ def _trace(msg: str, *args):
     _LOGGER.debug(msg, *args)
 
 
+def _normalize_homework_files(raw: Any) -> list[dict[str, str]]:
+    """Return only the file ID and display name from each valid homework attachment."""
+    files = []
+    if isinstance(raw, list):
+        for entry in raw:
+            if not isinstance(entry, dict):
+                continue
+            file_id = entry.get("fileId")
+            file_name = entry.get("fileName")
+            if isinstance(file_id, str) and file_id.strip() and isinstance(file_name, str) and file_name.strip():
+                files.append({"file_id": file_id, "file_name": file_name})
+    return files
+
+
 API_BASE = "https://web.mashov.info/api/"  # default; can be overridden
 
 # Attachment downloads: generous total time for large files, but a stalled read still fails.
@@ -507,6 +521,13 @@ class MashovClient:
         if isinstance(err, MashovPasswordChangeRequiredError):
             raise MashovPasswordChangeRequiredError(str(err), err.login_url)
         raise MashovAuthError(str(err))
+
+    @property
+    def quota_guard_sessions(self):
+        """Opt in only this client's owned session to request counting."""
+        if self._session is None or self._session.closed:
+            return ()
+        return (self._session,)
 
     async def async_open_session(self) -> None:
         """Create the aiohttp session if missing or closed (e.g. after a reload)."""
@@ -1777,6 +1798,7 @@ class MashovClient:
                         "remark": hw.get("remark"),
                         "student_guid": hw.get("studentGuid"),
                         "subject_name": hw.get("subjectName"),
+                        "files": _normalize_homework_files(hw.get("files")),
                     }
                 )
         except Exception as e:
