@@ -271,3 +271,7 @@ This does not restrict live access or remove old history, cache or backups. Inte
 ## 📄 License
 
 [MIT © 2025](LICENSE) · [Project notice](NOTICE.md)
+
+## Optional usage counters
+
+See [Cloud Quota Guard request counters](docs/quota-guard.md) for the integration-owned opt-in interface.

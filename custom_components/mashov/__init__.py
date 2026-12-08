@@ -678,6 +678,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry):
     )
 
     coordinator = MashovCoordinator(hass, client, entry)
+    entry.runtime_data = coordinator
 
     for key in enabled_data(entry.options):
         ir.async_delete_issue(hass, DOMAIN, _closed_issue_id(entry.entry_id, key))
@@ -1363,6 +1364,11 @@ class MashovCoordinator(DataUpdateCoordinator):
     UpdateFailed; HA then keeps the previous data but last_update_success is False,
     which entities also report as stale.
     """
+
+    @property
+    def quota_guard_sessions(self):
+        """Expose only the client-owned sessions through the public opt-in API."""
+        return self.client.quota_guard_sessions
 
     def __init__(self, hass: HomeAssistant, client: MashovClient, entry: ConfigEntry):
         super().__init__(

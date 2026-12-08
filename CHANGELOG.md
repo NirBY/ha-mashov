@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-08
+
+- Ship the explicit integration-owned HTTP-session interface for Cloud Quota Guard. Session creation, replacement, close and entry reload are covered by tests.
+- Preserve the locally installed 1.8.0 homework attachment IDs and filenames when upgrading.
+- Counters do not change polling schedules, expose payloads or enable automatic cutoff.
+
 ## [1.7.1] - 2026-11-25
 
 ### Fixed
