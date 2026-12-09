@@ -329,7 +329,9 @@ def test_service_schema_bounds_input():
 # --- Sensor -----------------------------------------------------------------
 
 
-async def test_child_sensor_lists_activities_with_hub_toggles():
+async def test_child_sensor_lists_activities_with_hub_toggles(freezer):
+    # The synthetic activities expire; keep the sensor's real clock on their date.
+    freezer.move_to(NOW)
     get = router(
         [TEST_OPEN_ACTIVITY, TEST_ANSWERED_ACTIVITY],
         answers={
