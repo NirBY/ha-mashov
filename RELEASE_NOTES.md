@@ -1,5 +1,7 @@
-# v1.8.1 — Persistent Cloud Quota Guard support
+# v1.8.2 — Dashboard and bag reminder fixes
 
-Request-counter support is now included in the maintained integration, including session replacement and reload handling. Upgrading no longer requires a local patch. Existing homework attachment metadata from the locally installed 1.8.0 is retained.
+- The dashboard now sorts lesson numbers numerically, skips incomplete timetable rows and shows lessons even when the subject is missing.
+- Homework and behavior lists skip entries with missing or invalid dates. A grade of zero now displays as 0.
+- Bag reminders skip unusable lessons and avoid matching weekly plans to lessons when both lack a group ID.
 
-No extra login or credentials are required. Counts cover this Home Assistant instance only. Automatic cutoff remains off unless separately configured.
+After upgrading, rerun the dashboard blueprint to refresh existing views. Reimport the bag reminder blueprint if you use it. Mashov school data remains read-only.

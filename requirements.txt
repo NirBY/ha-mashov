@@ -4,6 +4,8 @@
 pytest>=7.4.0
 pytest-asyncio>=0.21.0
 pytest-homeassistant-custom-component>=0.13.109
+# The HA 2026.10 test fixture patches habluetooth.util.recover_adapter, absent in 10.0.1.
+habluetooth==7.2.2; python_version == "3.14"
 pytest-cov>=4.1.0
 syrupy>=4.0.0
 

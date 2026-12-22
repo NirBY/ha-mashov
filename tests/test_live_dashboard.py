@@ -19,6 +19,7 @@ import pytest
 from custom_components.mashov.const import DOMAIN
 from custom_components.mashov.live_dashboard import (
     _popup_markdown,
+    _tomorrow_line,
     build_live_dashboard,
     normalize_students,
     resolve_students,
@@ -323,8 +324,9 @@ async def test_unrelated_dashboard_requires_overwrite(hass):
     target.async_save.assert_not_awaited()
 
 
-async def test_popup_renders_strictly_without_optional_fields(hass: HomeAssistant):
+async def test_popup_renders_strictly_without_optional_fields(hass: HomeAssistant, freezer):
     """Issue #34: Markdown cards render strictly, so a missing room or subject must not raise."""
+    freezer.move_to("2026-11-24T10:00:00+00:00")
     student = normalize_students([{**KID, "grades": "sensor.noa_grades", "noticeboard": "sensor.board"}])[0]
     lessons = [{"timeTable": {"day": day, "lesson": 1}, "groupDetails": {"subjectName": "Math"}} for day in range(1, 8)]
     lessons += [{"timeTable": {"day": day, "lesson": 2}, "groupDetails": None} for day in range(1, 8)]
@@ -341,3 +343,31 @@ async def test_popup_renders_strictly_without_optional_fields(hass: HomeAssistan
     assert "p. 4" in text
     assert "**Bible** ·  · <b></b>" in text
     assert "Trip on Sunday" in text
+
+
+async def test_schedule_handles_partial_rows_and_numeric_strings(hass, freezer):
+    freezer.move_to("2026-11-24T10:00:00+00:00")
+    student = normalize_students([KID])[0]
+    rows = [
+        {"timeTable": {"day": "4", "lesson": "10"}, "groupDetails": {"subjectName": "Art"}},
+        {"timeTable": {"day": 4, "lesson": 2}},
+        {"timeTable": {"day": 4}},
+        {"timeTable": None},
+    ]
+    hass.states.async_set(KID["timetable"], "4", {"items": rows})
+    summary = Template(_tomorrow_line(student), hass).async_render(strict=True)
+    assert "2 שיעורים · Art" in summary
+    popup = Template(_popup_markdown(student), hass).async_render(strict=True)
+    assert popup.index("| 2 |") < popup.index("| 10 | Art")
+
+
+async def test_popup_skips_invalid_dates_and_preserves_zero_grades(hass):
+    student = normalize_students([{**KID, "grades": "sensor.noa_grades"}])[0]
+    for key, field in (("homework", "homework"), ("behavior", "achva_name")):
+        rows = [{}, {"lesson_date": "invalid"}, {"lesson_date": "2026-11-23", field: key}]
+        hass.states.async_set(KID[key], "3", {"items": rows})
+    hass.states.async_set(student["grades"], "1", {"items": [{"grade": 0}]})
+    popup = Template(_popup_markdown(student), hass).async_render(strict=True)
+    assert "homework" in popup
+    assert "behavior" in popup
+    assert "<b>0</b>" in popup

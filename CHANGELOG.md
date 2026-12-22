@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-12-22
+
+### Fixed
+- The dashboard now sorts lesson numbers numerically, skips incomplete timetable rows and shows lessons even when the subject is missing.
+- Homework and behavior lists skip entries with missing or invalid dates. A grade of zero now displays as 0.
+- Bag reminders skip unusable lessons and avoid matching weekly plans to lessons when both lack a group ID.
+
+After upgrading, rerun the dashboard blueprint to refresh existing views. Reimport the bag reminder blueprint if you use it. Mashov school data remains read-only.
+
 ## [1.8.1] - 2026-12-08
 
 - Ship the explicit integration-owned HTTP-session interface for Cloud Quota Guard. Session creation, replacement, close and entry reload are covered by tests.
