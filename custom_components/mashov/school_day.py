@@ -15,7 +15,7 @@ SCHOOL_DAY_SEARCH = """
   {%- if 1 <= day | int(-1) <= 6 -%}{%- set school.days = school.days + [day | int] -%}{%- endif -%}
 {%- endfor -%}
 {%- for item in (timetable_items if not school.days else []) if item.timeTable is defined -%}
-  {%- set day = item.timeTable.day | int(-1) -%}
+  {%- set day = item.timeTable.day | default(-1) | int(-1) -%}
   {%- if 1 <= day <= 6 and day not in school.days -%}
     {%- set school.days = school.days + [day] -%}
   {%- endif -%}

@@ -161,7 +161,7 @@ variables:
       {%- if 1 <= day | int(-1) <= 6 -%}{%- set school.days = school.days + [day | int] -%}{%- endif -%}
     {%- endfor -%}
     {%- for item in (timetable_items if not school.days else []) if item.timeTable is defined -%}
-      {%- set day = item.timeTable.day | int(-1) -%}
+      {%- set day = item.timeTable.day | default(-1) | int(-1) -%}
       {%- if 1 <= day <= 6 and day not in school.days -%}
         {%- set school.days = school.days + [day] -%}
       {%- endif -%}
@@ -244,10 +244,11 @@ variables:
     {% set items = state_attr(timetable_entity, 'Items') or state_attr(timetable_entity, 'items') or [] %}
     {% set ns = namespace(out=[], checked=0, matched=0) %}
     {% for it in items %}
-      {% if 'timeTable' in it and 'day' in it['timeTable'] %}
+      {% if it.timeTable is mapping and it.timeTable.day is defined %}
         {% set ns.checked = ns.checked + 1 %}
         {% set tt = it['timeTable'] %}
-        {% if ((tt['day'] | int) == (tomorrow_day_mashov | int)) %}
+        {% set number = tt.lesson | default(-1) | int(-1) %}
+        {% if number >= 0 and (tt.day | int(-1)) == (tomorrow_day_mashov | int) %}
           {% set ns.matched = ns.matched + 1 %}
           {% set gd = it['groupDetails'] if 'groupDetails' in it else none %}
           {% set subject = (
@@ -255,12 +256,12 @@ variables:
                 else (gd['groupName'] if gd and 'groupName' in gd
                 else 'מקצוע לא ידוע')
             ) %}
-          {% set teachers = it['groupTeachers'] if 'groupTeachers' in it else [] %}
+          {% set teachers = it.groupTeachers | default([], true) %}
           {% set teacher = (
-                teachers[0]['teacherName'] if (teachers | length) > 0 and 'teacherName' in teachers[0]
+                teachers[0].teacherName if teachers and teachers[0].teacherName is defined
                 else 'מורה'
             ) %}
-          {% set item = dict(lesson=tt['lesson'], groupId=tt['groupId'], subject=subject, teacher=teacher, _checked=ns.checked, _matched=ns.matched) %}
+          {% set item = dict(lesson=number, groupId=tt.groupId | default(none), subject=subject, teacher=teacher, _checked=ns.checked, _matched=ns.matched) %}
           {% set ns.out = ns.out + [item] %}
         {% endif %}
       {% endif %}
@@ -268,41 +269,10 @@ variables:
     {{ ns.out }}
 
   # Data presence for tomorrow (define BEFORE subjects and speech)
-  has_data_cnt: >-
-    {% set items = state_attr(timetable_entity, 'Items') or state_attr(timetable_entity, 'items') or [] %}
-    {% set cnt = (items
-      | selectattr('timeTable','defined')
-      | map(attribute='timeTable')
-      | selectattr('day','defined')
-      | selectattr('day','in', [ (tomorrow_day_mashov | int), ((tomorrow_day_mashov | int) | string) ])
-      | list | count) %}
-    {{ cnt }}
+  has_data_cnt: "{{ tomorrow_lessons | count }}"
   has_tomorrow_data: "{{ (has_data_cnt | int(0)) > 0 }}"
-
-  # Unique subjects for tomorrow: prefer tomorrow_lessons; fallback to Items if empty
   tomorrow_subjects_unique: >-
-    {% set subs1 = (tomorrow_lessons | map(attribute='subject') | list) %}
-    {% if (subs1 | length) > 0 %}
-      {{ subs1 | map('string') | map('trim') | reject('equalto','') | unique | list }}
-    {% else %}
-      {% set items = state_attr(timetable_entity, 'Items') or state_attr(timetable_entity, 'items') or [] %}
-      {% set subs2 = [] %}
-      {% for it in items %}
-        {% if 'timeTable' in it and 'day' in it['timeTable'] %}
-          {% set d = (it['timeTable']['day'] | int) %}
-          {% if d == (tomorrow_day_mashov | int) %}
-            {% set gd = it['groupDetails'] if 'groupDetails' in it else none %}
-            {% set subject = (
-                  gd['subjectName'] if gd and 'subjectName' in gd
-                  else (gd['groupName'] if gd and 'groupName' in gd
-                  else 'מקצוע לא ידוע')
-              ) %}
-            {% set subs2 = subs2 + [ (subject | string | trim) ] %}
-          {% endif %}
-        {% endif %}
-      {% endfor %}
-      {{ subs2 | reject('equalto','') | unique | list }}
-    {% endif %}
+    {{ tomorrow_lessons | map(attribute='subject') | map('string') | map('trim') | reject('equalto','') | unique | list }}
 
   # Count of unique subjects for tomorrow and speak guard
   subjects_cnt: "{{ (tomorrow_subjects_unique | length) }}"
@@ -338,7 +308,7 @@ variables:
             {% for p in plans_today %}
               {% set p_gid = (p.group_id if 'group_id' in p else (p.groupId if 'groupId' in p else none)) %}
               {% set p_plan = (p.plan if 'plan' in p else '') %}
-              {% if p_gid == gid and p_plan %}
+              {% if gid is not none and p_gid == gid and p_plan %}
                 {% set ns_inner.plan_text = p_plan | trim %}
               {% endif %}
             {% endfor %}
@@ -384,7 +354,7 @@ variables:
       | map(attribute='timeTable')
       | selectattr('day','defined')
       | map(attribute='day')
-      | map('int')
+      | map('int', -1)
       | list %}
     {% set unique_days = days | unique | list | sort %}
     {% set reasons = reasons + ['days_present=' ~ (unique_days | join('/'))] %}
@@ -397,33 +367,17 @@ variables:
       | list | count) %}
     {% set reasons = reasons + ['rows_cnt=' ~ rows_cnt, 'rows_for_day_cnt=' ~ rows_for_day_cnt, 'has_data_cnt=' ~ (has_data_cnt | string), 'lessons_len=' ~ ((tomorrow_lessons | length) | string)] %}
     {% set subjects_raw_items = (state_attr(timetable_entity, 'Items') or state_attr(timetable_entity, 'items') or [])
-      | selectattr('timeTable','defined') | map(attribute='groupDetails')
+      | selectattr('timeTable','defined') | map(attribute='groupDetails', default={})
       | selectattr('subjectName','defined') | map(attribute='subjectName') | list %}
     {% set reasons = reasons + ['subjects_raw=' ~ (subjects_raw_items | join('/'))] %}
-    {% set first_item = items[0] if (items | length) > 0 else {} %}
+    {% set first_item = items[0] if items and items[0] is mapping else {} %}
     {% set reasons = reasons + ['items_len=' ~ ((items | length) | string)] %}
     {% set reasons = reasons + ['first_item_keys=' ~ (first_item.keys() | list | join('/'))] %}
     {% set first_has_tt = ('timeTable' in first_item) %}
-    {% set first_tt_day = (first_item['timeTable']['day'] if 'timeTable' in first_item and 'day' in first_item['timeTable'] else 'NONE') %}
+    {% set first_tt_day = (first_item['timeTable']['day'] if first_item.timeTable is mapping and first_item.timeTable.day is defined else 'NONE') %}
     {% set reasons = reasons + ['first_has_tt=' ~ (first_has_tt | string), 'first_tt_day=' ~ (first_tt_day | string), 'tomorrow_day=' ~ (tomorrow_day_mashov | string)] %}
-    {% set ns_days = namespace(all_days=[]) %}
-    {% for it in items %}
-      {% if 'timeTable' in it and 'day' in it['timeTable'] %}
-        {% set ns_days.all_days = ns_days.all_days + [ (it['timeTable']['day'] | int) ] %}
-      {% endif %}
-    {% endfor %}
-    {% set reasons = reasons + ['all_days=' ~ (ns_days.all_days | join('/'))] %}
-    {% set ns_subj = namespace(sfd_temp=[]) %}
-    {% for it in items %}
-      {% if 'timeTable' in it and 'day' in it['timeTable'] %}
-        {% if ((it['timeTable']['day'] | int) == (tomorrow_day_mashov | int)) %}
-          {% if 'groupDetails' in it and 'subjectName' in it['groupDetails'] %}
-            {% set ns_subj.sfd_temp = ns_subj.sfd_temp + [ it['groupDetails']['subjectName'] ] %}
-          {% endif %}
-        {% endif %}
-      {% endif %}
-    {% endfor %}
-    {% set reasons = reasons + ['subjects_for_day=' ~ (ns_subj.sfd_temp | join('/'))] %}
+    {% set reasons = reasons + ['all_days=' ~ (days | join('/'))] %}
+    {% set reasons = reasons + ['subjects_for_day=' ~ (tomorrow_lessons | map(attribute='subject') | join('/'))] %}
     {% set reasons = reasons + ['subjects_cnt=' ~ ((subjects_cnt | int(0)) | string), 'should_speak=' ~ ((should_speak | string) if (should_speak is defined) else 'false'), 'subjects_list=' ~ ((tomorrow_subjects_unique | join('/')))] %}
     {% set plans_all = state_attr(weekly_plan_entity, 'Items') or state_attr(weekly_plan_entity, 'items') or [] %}
     {% set plans_tmr = [] %}

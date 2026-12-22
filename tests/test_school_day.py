@@ -90,6 +90,38 @@ async def test_dashboard_and_bag_choose_same_school_date(hass, freezer, today, h
     assert variables["should_run"] is True
 
 
+async def test_bag_reminder_uses_only_valid_lessons(hass, freezer):
+    freezer.move_to("2026-10-24T09:00:00+00:00")
+    await hass.config.async_set_time_zone("Asia/Jerusalem")
+    blueprint = load_blueprint("blueprints/automation/mashov/bag_reminder_tomorrow.yaml")
+    inputs = {key: item.get("default") for key, item in blueprint["blueprint"]["input"].items()}
+    inputs.update(
+        timetable_entity="sensor.schedule",
+        next_school_day=True,
+        weekly_plan_entity="sensor.plan",
+        holiday_entity="sensor.holidays",
+        speaker_entity="media_player.room",
+        include_weekly_plan=True,
+    )
+    plans = [
+        {"lesson_date": "2026-10-25", "group_id": 1, "plan": "Matched plan"},
+        {"lesson_date": "2026-10-25", "plan": "Unassigned plan"},
+    ]
+    hass.states.async_set("sensor.plan", "2", {"items": plans})
+    raw = resolve(blueprint["variables"], inputs)
+    variables = ScriptVariables({key: Template(v, hass) if isinstance(v, str) else v for key, v in raw.items()})
+    rows = [{"timeTable": None}, {"timeTable": {"day": 1}}]
+    hass.states.async_set("sensor.schedule", "2", {"items": rows})
+    assert variables.async_render(hass, {})["should_run"] is False
+    extra = {"timeTable": {"day": "1", "lesson": "2"}, "groupTeachers": None, "groupDetails": None}
+    hass.states.async_set("sensor.schedule", "4", {"items": [*rows, lesson(1), extra]})
+    result = variables.async_render(hass, {})
+    assert result["should_run"] is True
+    assert [row["lesson"] for row in result["tomorrow_lessons"]] == [1, 2]
+    assert "Matched plan" in result["speech_text"]
+    assert "Unassigned plan" not in result["speech_text"]
+
+
 async def test_default_tomorrow_and_per_child_opt_in(hass, freezer):
     freezer.move_to("2026-10-23T09:00:00+00:00")
     hass.states.async_set("sensor.schedule", "1", {"items": [lesson(1)]})

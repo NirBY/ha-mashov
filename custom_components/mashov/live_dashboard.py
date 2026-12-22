@@ -476,10 +476,13 @@ def _lessons_for_day(entity: str) -> str:
     return (
         "{%- set nsL = namespace(items=[]) -%}"
         "{%- for x in state_attr('" + entity + "', 'items') or [] if x.timeTable is defined"
-        " and (x.timeTable.day | int(-1)) == d -%}"
-        "{%- set nsL.items = nsL.items + [x] -%}"
+        " and (x.timeTable.day | default(-1) | int(-1)) == d -%}"
+        "{%- set number = x.timeTable.lesson | default(-1) | int(-1) -%}"
+        "{%- if number >= 0 -%}"
+        "{%- set nsL.items = nsL.items + [dict(number=number, row=x)] -%}"
+        "{%- endif -%}"
         "{%- endfor -%}"
-        "{%- set L = nsL.items | sort(attribute='timeTable.lesson') -%}"
+        "{%- set L = nsL.items | sort(attribute='number') | map(attribute='row') | list -%}"
     )
 
 
@@ -521,11 +524,11 @@ def _tomorrow_line(s: dict[str, Any]) -> str:
         + "{%- set ns = namespace(h='') -%}"
         + _tomorrow_holiday(s["holidays"], "x.name")
         + lessons
-        + "{%- set subs = L | map(attribute='groupDetails.subjectName') | unique | list -%}"
+        + "{%- set subs = L | map(attribute='groupDetails.subjectName', default='') | select | unique | list -%}"
         "{%- if not target.found -%}לא נמצא יום לימודים בשנה הקרובה"
         "{%- elif ns.h -%}🌴 {{ target_label }} {{ ns.h }} · אין לימודים"
         "{%- elif d == 7 -%}😴 מחר שבת"
-        "{%- elif L -%}🎒 {{ target_label }} {{ L | count }} שיעורים · {{ subs[:3] | join(' · ') }}"
+        "{%- elif L -%}🎒 {{ target_label }} {{ L | count }} שיעורים{% if subs %} · {{ subs[:3] | join(' · ') }}{% endif %}"
         "{%- else -%}אין מערכת {{ 'למחר' if offset == 1 else target_label }}{%- endif -%}"
     )
 
@@ -639,6 +642,16 @@ def _table_cell(expr: str) -> str:
     )
 
 
+def _dated_rows(entity: str) -> str:
+    """Skip unusable dates before sorting and limiting the visible rows."""
+    return (
+        f"{{% set dated = namespace(rows=[]) %}}{{% for x in state_attr('{entity}', 'items') or [] %}}"
+        "{% set stamp = as_timestamp(x.lesson_date | default(none), none) %}"
+        "{% if stamp is not none %}{% set dated.rows = dated.rows + [dict(stamp=stamp, item=x)] %}{% endif %}"
+        "{% endfor %}{% set rows = dated.rows | sort(attribute='stamp', reverse=true) %}"
+    )
+
+
 def _popup_markdown(s: dict[str, Any], *, recent_only=True) -> str:
     """Markdown/Jinja body of the student pop-up; each block appears only if its sensor exists.
 
@@ -680,10 +693,10 @@ def _popup_markdown(s: dict[str, Any], *, recent_only=True) -> str:
     if s["homework"]:
         parts.append(
             "\n### 📚 שיעורי בית אחרונים\n"
-            f"{{% set hw = (state_attr('{s['homework']}', 'items') or []) | selectattr('lesson_date') | sort(attribute='lesson_date', reverse=true) %}}"
-            "{% if hw %}\n| תאריך | מקצוע | משימה |\n|:-:|---|---|\n"
-            + ("{% for x in hw[:6] %}" if recent_only else "{% for x in hw %}")
-            + "| {{ as_timestamp(x.lesson_date) | timestamp_custom('%d/%m') }} | "
+            + _dated_rows(s["homework"])
+            + "{% if rows %}\n| תאריך | מקצוע | משימה |\n|:-:|---|---|\n"
+            + ("{% for row in rows[:6] %}" if recent_only else "{% for row in rows %}")
+            + "{% set x = row.item %}| {{ row.stamp | timestamp_custom('%d/%m') }} | "
             + _table_cell("x.subject_name")
             + " | "
             + _table_cell("(x.homework | default('', true))" + (" | truncate(80)" if recent_only else ""))
@@ -693,8 +706,9 @@ def _popup_markdown(s: dict[str, Any], *, recent_only=True) -> str:
     if s["behavior"]:
         parts.append(
             "\n### 💬 התנהגות\n"
-            f"{{% for x in ((state_attr('{s['behavior']}', 'items') or []) | selectattr('lesson_date') | sort(attribute='lesson_date', reverse=true)){('[:4]' if recent_only else '')} %}}"
-            "- **{{ as_timestamp(x.lesson_date) | timestamp_custom('%d/%m') }}** · {{ x.subject | default('', true) }} · {{ x.achva_name | default('', true) }}\n"
+            + _dated_rows(s["behavior"])
+            + ("{% for row in rows[:4] %}" if recent_only else "{% for row in rows %}")
+            + "{% set x = row.item %}- **{{ row.stamp | timestamp_custom('%d/%m') }}** · {{ x.subject | default('', true) }} · {{ x.achva_name | default('', true) }}\n"
             "{% else %}אין אירועים\n{% endfor %}"
         )
     if s["grades"]:
@@ -702,7 +716,7 @@ def _popup_markdown(s: dict[str, Any], *, recent_only=True) -> str:
             "\n### ⭐ ציונים\n"
             f"{{% for x in (state_attr('{s['grades']}', 'items') or []){('[:4]' if recent_only else '')} %}}"
             "- **{{ x.subjectName | default('', true) }}** · {{ x.gradingEvent | default('', true) }}"
-            " · <b>{{ x.grade | default('', true) }}</b>\n"
+            " · <b>{{ x.grade if x.grade is defined and x.grade is not none else '' }}</b>\n"
             "{% else %}אין ציונים עדיין\n{% endfor %}"
         )
     if s["noticeboard"]:
