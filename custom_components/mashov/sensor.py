@@ -44,7 +44,7 @@ def _local_timestamp(value: float | None) -> str | None:
 
 # NOTE: these package imports sit below the helper above for historical reasons; order is harmless.
 from .additional_data import STUDENT_RESOURCES
-from .approvals import FORM_KINDS, PARENT_APPROVALS, open_forms, open_pending
+from .approvals import FORM_KINDS, PARENT_APPROVALS, open_forms, open_pending, student_activities
 from .attendance import ATTENDANCE_COUNTS, METADATA_FIELDS
 from .cancellations import LESSON_CANCELLATIONS, NOT_OFFERED, cancellation_rows, upcoming_count
 from .const import (
@@ -70,7 +70,10 @@ from .const import (
     SENSOR_KEY_WEEKLY_PLAN,
 )
 from .data_schedule import SHARED_DATA, effective_schedule
-from .data_selection import LEGACY_CORE_DATA, enabled_data
+from .data_selection import (
+    LEGACY_CORE_DATA,
+    enabled_data,
+)
 from .entity import MashovEntity, MashovStudentEntity, sync_selected_entities
 from .holidays_utils import (
     HOLIDAY_DEFAULT_NAME,
@@ -1581,11 +1584,16 @@ def _approvals(coordinator):
 
 
 class MashovApprovalsSensor(MashovAdditionalSensor):
-    """Pending activity approvals (trips, culture basket) of one child. Never answered here."""
+    """Pending activity approvals (trips, culture basket) of one child.
+
+    The state counts pending items only. ``activities`` is the portal's list view of
+    every fetched activity, shaped by the hub's show-ended / hide-answered /
+    newest-first options.
+    """
 
     _attr_icon = "mdi:clipboard-check-outline"
     # Titles and descriptions stay available live but are kept out of Recorder history.
-    _unrecorded_attributes = frozenset({"pending"})
+    _unrecorded_attributes = frozenset({"pending", "activities"})
 
     def __init__(self, coordinator, student_id, slug, name, entry_id):
         super().__init__(coordinator, student_id, slug, name, PARENT_APPROVALS, entry_id)
@@ -1614,12 +1622,15 @@ class MashovApprovalsSensor(MashovAdditionalSensor):
             **({"items_retained": True} if resource.get("retained") else {}),
             "truncated": False,
             "pending": [],
+            "activities": [],
             "last_update": _local_timestamp(
                 resource.get("last_update", getattr(self.coordinator, "last_successful_update", None))
             ),
             **self.schedule_attributes(PARENT_APPROVALS),
         }
         _fill_bounded(attributes, "pending", pending)
+        activities = student_activities(resource, self._student_id, self.coordinator.entry.options)
+        _fill_bounded(attributes, "activities", activities)
         return attributes
 
 

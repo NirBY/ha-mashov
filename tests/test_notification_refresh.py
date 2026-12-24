@@ -459,7 +459,7 @@ def _loaded(hass, entry, options):
 
 
 async def test_checks_start_only_when_enabled_and_survive_a_reschedule(hass, mock_config_entry):
-    _loaded(hass, mock_config_entry, {"schedule_type": "daily"})
+    _loaded(hass, mock_config_entry, {"schedule_type": "daily", "notification_refresh": False})
     with (
         patch("custom_components.mashov.notifications.async_track_time_interval") as timer,
         patch("custom_components.mashov.async_track_time_change", return_value=MagicMock()),
@@ -481,6 +481,18 @@ async def test_checks_start_only_when_enabled_and_survive_a_reschedule(hass, moc
         assert hass.data[DOMAIN][mock_config_entry.entry_id]["notification_watcher"] is watcher
 
 
+async def test_missing_notification_option_starts_read_only_checks(hass, mock_config_entry):
+    coordinator = _loaded(hass, mock_config_entry, {"schedule_type": "daily"})
+    with (
+        patch("custom_components.mashov.notifications.async_track_time_interval") as timer,
+        patch("custom_components.mashov.async_track_time_change", return_value=MagicMock()),
+    ):
+        await _async_setup_scheduler(hass, mock_config_entry)
+        assert timer.call_args.args[2] == timedelta(minutes=15)
+        assert not mock_config_entry.options.get("allow_approval_answers")
+    await coordinator.async_shutdown()
+
+
 async def test_checks_run_at_the_configured_interval(hass, mock_config_entry):
     coordinator = _loaded(hass, mock_config_entry, {"notification_refresh": True, "notification_interval": 5})
     coordinator.client.async_fetch_notifications = AsyncMock(return_value=[])
@@ -500,13 +512,13 @@ async def test_options_form_saves_the_notification_options(hass, mock_config_ent
     form = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
     refresh = next(value for key, value in form["data_schema"].schema.items() if str(key) == "refresh")
     defaults = {str(key): key.default() for key in refresh.schema.schema if str(key).startswith("notification")}
-    assert defaults == {"notification_refresh": False, "notification_interval": 15}
+    assert defaults == {"notification_refresh": True, "notification_interval": 15}
 
     result = await hass.config_entries.options.async_configure(
-        form["flow_id"], {"refresh": {"notification_refresh": True, "notification_interval": 10}}
+        form["flow_id"], {"refresh": {"notification_refresh": False, "notification_interval": 10}}
     )
     assert result["type"] == "create_entry"
-    assert mock_config_entry.options["notification_refresh"] is True
+    assert mock_config_entry.options["notification_refresh"] is False
     assert mock_config_entry.options["notification_interval"] == 10
 
 

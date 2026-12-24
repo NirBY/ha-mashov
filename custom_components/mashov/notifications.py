@@ -1,4 +1,4 @@
-"""Opt-in refresh when Mashov lists a new notification (read-only polling).
+"""Refresh when Mashov lists a new notification (read-only polling).
 
 Mashov offers Home Assistant no push channel: its pushes go through the app's own
 Firebase project (see docs/mashov-api-reference.md). But every account has a bell list
@@ -35,6 +35,7 @@ _LOGGER = logging.getLogger(__name__)
 
 CONF_NOTIFICATION_REFRESH = "notification_refresh"
 CONF_NOTIFICATION_INTERVAL = "notification_interval"
+DEFAULT_NOTIFICATION_REFRESH = True
 DEFAULT_NOTIFICATION_INTERVAL = 15
 MIN_NOTIFICATION_INTERVAL = 5
 # Mashov ends a session after about 60 idle minutes; checking at least this often keeps

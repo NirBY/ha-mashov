@@ -135,7 +135,8 @@ async def test_timers_group_equal_schedules_skip_disabled_and_cancel_on_change(h
         await _async_setup_scheduler(hass, mock_config_entry)
         assert daily.return_value.call_count == 2
         interval.return_value.assert_called_once()
-        assert len(hass.data[DOMAIN][mock_config_entry.entry_id]["unsub_daily"]) == 1
+        # One daily refresh and the default read-only notification timer remain.
+        assert len(hass.data[DOMAIN][mock_config_entry.entry_id]["unsub_daily"]) == 2
     await coordinator.async_shutdown()
 
 
@@ -289,6 +290,10 @@ async def test_flow_navigates_multiple_datasets_and_commits_only_on_save(hass, m
         flow_id = form["flow_id"]
         sections = {str(key): value for key, value in form["data_schema"].schema.items()}
         assert sections["refresh"].options["collapsed"] is True
+        write_fields = sections["write_permissions"].schema.schema
+        assert {str(k): k.default() for k in write_fields} == {"allow_approval_answers": False}
+        assert "approvals_hide_answered" in sections["data"].schema.schema
+        assert "allow_approval_answers" not in sections["data"].schema.schema
         assert sections["account"].options["collapsed"] is (source == "options")
         account = {key: value for key, value in data.items() if key in {"username", "password", "school_name"}}
         overview = await manager.async_configure(

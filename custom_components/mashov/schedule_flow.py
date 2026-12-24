@@ -16,7 +16,7 @@ from .data_schedule import (
     effective_schedule,
     normalized_schedule,
 )
-from .data_selection import DATA_KEYS, enabled_data
+from .data_selection import APPROVALS_DISPLAY_OPTIONS, CONF_ALLOW_APPROVAL_ANSWERS, DATA_KEYS, enabled_data
 
 FORM_SECTIONS = {
     "data": {
@@ -25,7 +25,9 @@ FORM_SECTIONS = {
         "mailbox_limit",
         "mailbox_attachments",
         "mailbox_attachment_max_mb",
+        *APPROVALS_DISPLAY_OPTIONS,
     },
+    "write_permissions": {CONF_ALLOW_APPROVAL_ANSWERS},
     "refresh": {
         "schedule_type",
         "schedule_time",
@@ -79,13 +81,14 @@ class GroupedSettingsSchema(vol.Schema):
                     **{field: value for field, value in fields.items() if str(field) in NOTIFICATION_FIELDS},
                 }
             if fields:
-                expanded = setup and name == "account"
-                expanded = expanded or bool(keys.intersection(errors or {}))
                 defaults = {
                     str(field): field.default()
                     for field in fields
                     if isinstance(field, vol.Marker) and field.default is not vol.UNDEFINED
                 }
+                expanded = (setup and name == "account") or bool(keys.intersection(errors or {}))
+                if name == "write_permissions" and defaults.get(CONF_ALLOW_APPROVAL_ANSWERS):
+                    expanded = True
                 groups[vol.Optional(name, default=defaults)] = section(vol.Schema(fields), {"collapsed": not expanded})
         super().__init__(groups)
 
