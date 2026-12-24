@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 import json
 from zoneinfo import ZoneInfo
 
+from .data_selection import CONF_APPROVALS_HIDE_ANSWERED, CONF_APPROVALS_NEWEST_FIRST, CONF_APPROVALS_SHOW_ENDED
 from .mailbox import plain_body
 
 PARENT_APPROVALS = "parent_approvals"
@@ -223,6 +224,16 @@ def pending_summary(resource, students):
         for f in open_forms(resource.get("forms", {}).get(kind, []))
     ]
     return sorted(items, key=_deadline_order)
+
+
+def student_activities(resource, student_id, options):
+    """Use the same per-child view in the sensor and the read-only MCP tool."""
+    return display_activities(
+        resource.get("by_student", {}).get(student_id, []),
+        show_ended=options.get(CONF_APPROVALS_SHOW_ENDED, False),
+        hide_answered=options.get(CONF_APPROVALS_HIDE_ANSWERED, False),
+        newest_first=options.get(CONF_APPROVALS_NEWEST_FIRST, False),
+    )
 
 
 def display_activities(records, *, show_ended, hide_answered, newest_first, now=None):

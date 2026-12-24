@@ -12,12 +12,12 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
 from homeassistant.util import dt as dt_util
 
-from .approvals import FORM_KINDS, PARENT_APPROVALS, pending_summary
+from .approvals import FORM_KINDS, PARENT_APPROVALS, pending_summary, student_activities
 from .attendance import ATTENDANCE_COUNTS, METADATA_FIELDS
 from .cancellations import LESSON_CANCELLATIONS, NOT_OFFERED, cancellation_rows, without_reasons
 from .const import DOMAIN
 from .data_schedule import SHARED_DATA
-from .data_selection import DATA_KEYS, enabled_data, filter_cached_data
+from .data_selection import APPROVALS_DISPLAY_OPTIONS, DATA_KEYS, enabled_data, filter_cached_data
 
 # Profile pictures are binary image data kept in memory; the text tool does not expose them.
 LLM_DATA_KEYS = tuple(key for key in DATA_KEYS if key != "picture")
@@ -194,12 +194,15 @@ class MashovReadTool(MashovTool):
     name = "mashov__read"
     description = (
         "Read a selected Mashov dataset. student_id is required except for holidays/mailbox/parent_approvals/bells. "
+        "For parent_approvals, omit approvals_view for pending items across the account. "
+        "Use approvals_view='activities' with student_id for the child's filtered activity list. "
         "Returns source status, freshness and pagination. No portal requests or write operations."
     )
     parameters = schema.Schema(
         {
             schema.Required("dataset"): schema.In(LLM_DATA_KEYS),
             schema.Optional("student_id"): str,
+            schema.Optional("approvals_view"): schema.In(["pending", "activities"]),
             schema.Optional("offset", default=0): schema.All(int, schema.Range(min=0)),
             schema.Optional("limit", default=25): schema.All(int, schema.Range(min=1, max=100)),
         }
@@ -214,10 +217,28 @@ class MashovReadTool(MashovTool):
         # Reapply consent even if an older in-memory snapshot still contains mailbox bodies.
         data = filter_cached_data(coordinator.data or {}, coordinator.entry.options)
         student_id = args.get("student_id")
-        items, status, updated = _dataset(data, key, student_id)
+        if "approvals_view" in args and key != PARENT_APPROVALS:
+            raise HomeAssistantError("approvals_view requires parent_approvals")
         offset, limit = args["offset"], args["limit"]
         failures = getattr(coordinator, "failed_datasets", set())
         metadata = {}
+        if args.get("approvals_view") == "activities":
+            student = next((s for s in data.get("students", []) if str(s["id"]) == student_id), None)
+            if not student:
+                raise HomeAssistantError("A valid student_id is required for activities")
+            resource = data.get(key, {})
+            status = resource.get("status", "unknown")
+            if status == "ok" and resource.get("answers_failures", 0):
+                status = "partial_failure"
+            updated = resource.get("last_update")
+            options = coordinator.entry.options
+            metadata = {option: options.get(option, False) for option in APPROVALS_DISPLAY_OPTIONS}
+            items = [
+                {field: row.get(field) for field in ("title", "type", "start", "end", "answer_deadline", "status")}
+                for row in student_activities(resource, student["id"], options)
+            ]
+        else:
+            items, status, updated = _dataset(data, key, student_id)
         if key == ATTENDANCE_COUNTS:
             student = next(s for s in data["students"] if str(s["id"]) == student_id)
             resource = data.get("by_slug", {}).get(student["slug"], {}).get("additional_data", {}).get(key, {})

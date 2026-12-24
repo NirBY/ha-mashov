@@ -263,3 +263,54 @@ async def test_set_options_requires_an_administrator(hass, hass_read_only_user, 
         "mashov", "set_options", {"entry_id": mock_config_entry.entry_id, "homework_days_back": 3}, blocking=True
     )
     assert mock_config_entry.options["homework_days_back"] == 3
+
+
+async def test_read_activities_scoped_filtered_and_paginated(hass, freezer):
+    freezer.move_to("2026-11-12T10:00:00Z")
+    entry, coordinator, context = setup_api(hass)
+    base = {**TEST_PENDING_RECORD, "description": "private", "remark": "private"}
+    coordinator.data[PARENT_APPROVALS] = {
+        "status": "ok",
+        "forms_status": {"consent": "ok", "general": "ok"},
+        "by_student": {
+            "child": [
+                {**base, "title": "Ended", "start": "2026-11-01", "end": "2026-11-03", "status": "unknown"},
+                {**base, "title": "Trip", "start": "2026-11-14"},
+                {**base, "title": "Answered", "start": "2026-11-15", "status": "approved"},
+            ],
+            "other": [{**base, "title": "Other child", "status": "denied"}],
+        },
+    }
+    tool = MashovReadTool("account")
+
+    async def read(**args):
+        request = llm.ToolInput(tool_name=tool.name, tool_args={"dataset": PARENT_APPROVALS, **args})
+        return unwrap(await tool.async_call(hass, request, context))
+
+    assert [row["title"] for row in (await read())["items"]] == ["Trip"]
+    for bad in ({}, {"student_id": "other"}, {"student_id": "child", "dataset": "grades"}):
+        with pytest.raises(HomeAssistantError):
+            await read(approvals_view="activities", **bad)
+    view = {"approvals_view": "activities", "student_id": "child"}
+    result = await read(**view)
+    assert [r["title"] for r in result["items"]] == ["Trip", "Answered"]
+    assert all(set(r) == {"title", "type", "start", "end", "answer_deadline", "status"} for r in result["items"])
+    entry.options.update(
+        approvals_show_ended=True,
+        approvals_hide_answered=True,
+        approvals_newest_first=True,
+        allow_approval_answers=True,
+    )
+    page = await read(**view, limit=1)
+    assert page["total"] == 2 and page["next_offset"] == 1
+    assert page["items"][0]["title"] == "Trip"
+    assert page["metadata"]["approvals_hide_answered"] is True
+    coordinator.data[PARENT_APPROVALS]["answers_failures"] = 1
+    last = await read(**view, offset=1)
+    assert last["items"][0]["title"] == "Ended"
+    assert last["data_stale"] is True
+    api = await MashovDataAPI(hass, entry).async_get_api_instance(context)
+    assert all(isinstance(t, (MashovReadTool, MashovCatalogTool)) for t in api.tools)
+    entry.options["enabled_data"].remove(PARENT_APPROVALS)
+    with pytest.raises(HomeAssistantError):
+        await read(**view)

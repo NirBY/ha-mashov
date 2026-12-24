@@ -39,6 +39,13 @@ Tools:
   Holidays, mailbox, parent approvals and the school bell schedule belong to the account rather than an
   individual child. Student profile pictures are images kept in memory and are not available through this tool.
 
+For the account’s pending items, use `dataset="parent_approvals"` as before.
+For one child’s activities, add `approvals_view="activities"` and the catalog’s `student_id`.
+The hub’s show-ended, hide-answered and newest-first settings apply before pagination.
+The response includes the active filters in `metadata` and lists titles, activity types,
+dates, answer deadlines and statuses. Activity IDs, descriptions and remarks are excluded.
+MCP cannot send answers, even when the hub allows a signed-in administrator to do so.
+
 All supported data categories are accessible when selected for fetching: homework,
 behavior, weekly plans, timetables, lesson history, grades, holidays, optional student
 resources, mailbox and pending parent approvals (title, child name, deadline and status;

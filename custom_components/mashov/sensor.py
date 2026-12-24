@@ -44,7 +44,7 @@ def _local_timestamp(value: float | None) -> str | None:
 
 # NOTE: these package imports sit below the helper above for historical reasons; order is harmless.
 from .additional_data import STUDENT_RESOURCES
-from .approvals import FORM_KINDS, PARENT_APPROVALS, display_activities, open_forms, open_pending
+from .approvals import FORM_KINDS, PARENT_APPROVALS, open_forms, open_pending, student_activities
 from .attendance import ATTENDANCE_COUNTS, METADATA_FIELDS
 from .cancellations import LESSON_CANCELLATIONS, NOT_OFFERED, cancellation_rows, upcoming_count
 from .const import (
@@ -71,9 +71,6 @@ from .const import (
 )
 from .data_schedule import SHARED_DATA, effective_schedule
 from .data_selection import (
-    CONF_APPROVALS_HIDE_ANSWERED,
-    CONF_APPROVALS_NEWEST_FIRST,
-    CONF_APPROVALS_SHOW_ENDED,
     LEGACY_CORE_DATA,
     enabled_data,
 )
@@ -1632,17 +1629,9 @@ class MashovApprovalsSensor(MashovAdditionalSensor):
             **self.schedule_attributes(PARENT_APPROVALS),
         }
         _fill_bounded(attributes, "pending", pending)
-        _fill_bounded(attributes, "activities", self._activities(resource))
+        activities = student_activities(resource, self._student_id, self.coordinator.entry.options)
+        _fill_bounded(attributes, "activities", activities)
         return attributes
-
-    def _activities(self, resource):
-        options = self.coordinator.entry.options
-        return display_activities(
-            resource.get("by_student", {}).get(self._student_id, []),
-            show_ended=options.get(CONF_APPROVALS_SHOW_ENDED, False),
-            hide_answered=options.get(CONF_APPROVALS_HIDE_ANSWERED, False),
-            newest_first=options.get(CONF_APPROVALS_NEWEST_FIRST, False),
-        )
 
 
 class MashovOpenFormsSensor(MashovEntity, SensorEntity):
