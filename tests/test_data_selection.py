@@ -145,7 +145,8 @@ async def test_existing_hub_upgrade_preserves_selection_and_entities(hass, optio
         assert set(entry.options["enabled_data"]) == set(LEGACY_CORE_DATA) | set(options.get("additional_data", []))
         registry = er.async_get(hass)
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
-        assert len(entities) == 9 + len(options.get("additional_data", []))
+        assert len([e for e in entities if e.domain == "event"]) == len(entry.options["enabled_data"])
+        assert len([e for e in entities if e.domain != "event"]) == 9 + len(options.get("additional_data", []))
         assert len([entity for entity in entities if entity.domain == "todo"]) == 1
         assert all(entity.disabled_by is None for entity in entities)
         assert not any(entity.unique_id.endswith("_mailbox") for entity in entities)
@@ -312,7 +313,11 @@ async def test_options_reload_disables_then_restores_existing_entity(hass, mock_
         assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
         await hass.async_block_till_done()
         registry = er.async_get(hass)
-        entity = er.async_entries_for_config_entry(registry, mock_config_entry.entry_id)[0]
+        (entity,) = (
+            item
+            for item in er.async_entries_for_config_entry(registry, mock_config_entry.entry_id)
+            if item.domain == "sensor" and item.unique_id.endswith("_homework")
+        )
         registry.async_update_entity(entity.entity_id, name="My homework")
         for selected in ([], ["homework"]):
             flow = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
@@ -364,8 +369,8 @@ async def test_new_selection_forces_refresh_even_with_recent_daily_cache(hass, m
         client.async_fetch_all.assert_awaited_once()
         registry = er.async_get(hass)
         entities = er.async_entries_for_config_entry(registry, mock_config_entry.entry_id)
-        assert len(entities) == 1
-        assert entities[0].unique_id.endswith("_mailbox")
+        assert sorted(e.domain for e in entities) == ["event", "sensor"]
+        assert all(e.unique_id.endswith("_mailbox") for e in entities)
         await hass.config_entries.async_unload(mock_config_entry.entry_id)
     finally:
         patcher.stop()

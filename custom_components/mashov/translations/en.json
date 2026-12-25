@@ -166,11 +166,12 @@
           "mailbox_attachments": "Download attachments (all file types, saved in the config folder)",
           "mailbox_attachment_max_mb": "Maximum attachment size (MB)",
           "edit_data_schedules": "Edit schedules by data type",
-          "mcp_enabled": "Expose this account to MCP / Assist (read only)",
+          "mcp_enabled": "Expose this account to MCP / Assist",
           "approvals_show_ended": "Approvals: show ended activities",
           "approvals_hide_answered": "Approvals: hide answered activities",
           "approvals_newest_first": "Approvals: newest first",
-          "allow_approval_answers": "🔴 Write permissions in Mashov — Allow answering parent approvals"
+          "allow_approval_answers": "🔴 Write permissions in Mashov — Allow answering parent approvals",
+          "mcp_manage": "Local MCP / Assist management for admins"
         },
         "data_description": {
           "enabled_data": "Choose only the data you need. Existing hubs retain their previous selection. Warning: an empty selection creates no school-data sensors. Dashboards and blueprints require their corresponding categories to be selected.",
@@ -184,7 +185,8 @@
           "approvals_show_ended": "Display only. Changes the per-child activities list, not what is fetched.",
           "approvals_hide_answered": "Display only. Changes the per-child activities list, not what is fetched.",
           "approvals_newest_first": "Display only. Changes the per-child activities list, not what is fetched.",
-          "allow_approval_answers": "Off by default. A signed-in administrator can send an approval or refusal and a remark to the school on behalf of the parent. Requires Parent approvals. Enabling this switch alone sends no answer."
+          "allow_approval_answers": "Off by default. A signed-in administrator can send an approval or refusal and a remark to the school on behalf of the parent. Requires Parent approvals. Enabling this switch alone sends no answer.",
+          "mcp_manage": "Allows schedules, source selection, refreshes and permission checks. Cannot send replies to school or edit credentials."
         },
         "sections": {
           "data": {
@@ -245,6 +247,17 @@
               "automatic_school_year": "Automatic school year (changes on September 1)"
             }
           },
+          "school_permissions": {
+            "name": "School permission checks",
+            "data": {
+              "permission_check": "Check frequency",
+              "permission_time": "Check time"
+            },
+            "data_description": {
+              "permission_check": "The check signs in to Mashov again. When the school grants access, selected data refreshes immediately. This check grants no write access.",
+              "permission_time": "Uses Home Assistant local time, independently of data refreshes."
+            }
+          },
           "advanced": {
             "name": "Advanced settings",
             "data": {
@@ -252,10 +265,12 @@
               "homework_days_forward": "Homework days forward",
               "api_base": "API base (advanced)",
               "max_items_in_attributes": "Max items stored in attributes",
-              "mcp_enabled": "Expose this account to MCP / Assist (read only)"
+              "mcp_enabled": "Expose this account to MCP / Assist",
+              "mcp_manage": "Local MCP / Assist management for admins"
             },
             "data_description": {
-              "mcp_enabled": "Off by default. Authenticated administrators can read all children in this account, limited to selected data sources. Select the Mashov API in MCP Server settings."
+              "mcp_enabled": "Off by default. Authenticated administrators can read all children in this account, limited to selected data sources. Select the Mashov API in MCP Server settings.",
+              "mcp_manage": "Allows schedules, source selection, refreshes and permission checks. Cannot send replies to school or edit credentials."
             }
           }
         }
@@ -368,6 +383,13 @@
         "lesson_cancellations": "Lesson cancellations published in Mashov"
       }
     },
+    "permission_check": {
+      "options": {
+        "daily": "Daily",
+        "weekly": "Weekly on Sunday",
+        "off": "Off"
+      }
+    },
     "schedule_scope": {
       "options": {
         "shared": "Shared schedule",
@@ -389,6 +411,7 @@
     },
     "schedule_editor": {
       "options": {
+        "school_blocked": "Blocked by the school",
         "title": "Refresh schedules",
         "hub": "Hub",
         "data": "Data type",
@@ -547,6 +570,15 @@
     }
   },
   "services": {
+    "check_access": {
+      "name": "Check school access",
+      "description": "Sign in again and check school permissions and enabled read tools. Leave blank to check all loaded accounts.",
+      "fields": {
+        "entry_id": {
+          "name": "Mashov account"
+        }
+      }
+    },
     "refresh_now": {
       "name": "Refresh data",
       "description": "Refresh one hub or all hubs.",
@@ -589,6 +621,14 @@
         },
         "schedule_interval": {
           "name": "Interval minutes (interval mode)"
+        },
+        "permission_check": {
+          "name": "School permission checks",
+          "description": "The check signs in to Mashov again. When the school grants access, selected data refreshes immediately. This check grants no write access."
+        },
+        "permission_time": {
+          "name": "Check time",
+          "description": "Uses Home Assistant local time, independently of data refreshes."
         },
         "notification_refresh": {
           "name": "Refresh when Mashov shows a new notification",
@@ -642,6 +682,10 @@
         "allow_approval_answers": {
           "name": "🔴 Write permissions in Mashov — Allow answering parent approvals",
           "description": "Off by default. A signed-in administrator can send an approval or refusal and a remark to the school on behalf of the parent. Requires Parent approvals. Enabling this switch alone sends no answer."
+        },
+        "mcp_manage": {
+          "name": "Local MCP / Assist management for admins",
+          "description": "Allows schedules, source selection, refreshes and permission checks. Cannot send replies to school or edit credentials."
         }
       }
     },

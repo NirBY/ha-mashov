@@ -135,8 +135,8 @@ async def test_timers_group_equal_schedules_skip_disabled_and_cancel_on_change(h
         await _async_setup_scheduler(hass, mock_config_entry)
         assert daily.return_value.call_count == 2
         interval.return_value.assert_called_once()
-        # One daily refresh and the default read-only notification timer remain.
-        assert len(hass.data[DOMAIN][mock_config_entry.entry_id]["unsub_daily"]) == 2
+        # Data, notification and school permission timers remain independent.
+        assert len(hass.data[DOMAIN][mock_config_entry.entry_id]["unsub_daily"]) == 3
     await coordinator.async_shutdown()
 
 

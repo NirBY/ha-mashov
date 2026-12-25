@@ -1,3 +1,13 @@
+check_access:
+  name: Check school access
+  description: Sign in again and check permissions and enabled Assist tools for all loaded hubs or one selected hub.
+  fields:
+    entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: mashov
+
 refresh_now:
   name: "רענן נתונים"
   description: "רענן את נתוני משחב עבור תלמידים"
@@ -13,6 +23,10 @@ set_options:
   name: "עדכון אפשרויות (ללא Configure)"
   description: "עדכן אפשרויות של ההאב דרך Service Call כאשר כפתור Configure לא זמין"
   fields:
+    mcp_manage:
+      name: Manage local schedules and data through MCP
+      selector:
+        boolean: {}
     mcp_enabled:
       name: "חשיפת נתוני החשבון ל־MCP / Assist"
       description: "קריאה בלבד למנהל מחובר. כבוי כברירת מחדל; חושף רק מקורות שנבחרו לאיסוף."
@@ -65,6 +79,16 @@ set_options:
           min: 5
           max: 1440
           mode: box
+    permission_check:
+      required: false
+      selector:
+        select:
+          options: ["daily", "weekly", "off"]
+          translation_key: permission_check
+    permission_time:
+      required: false
+      selector:
+        time: {}
     notification_refresh:
       name: "רענון כשמופיעה התראה חדשה במשו״ב"
       description: "פעיל כברירת מחדל. בודק את רשימת ההתראות (קריאה בלבד) ומרענן רק את סוגי הנתונים שהתראות חדשות עוסקות בהן."

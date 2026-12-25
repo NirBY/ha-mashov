@@ -51,6 +51,57 @@ def unwrap(result):
     return result.data if hasattr(result, "data") else result
 
 
+async def test_tool_titles_localized_without_changing_response(hass):
+    entry, _, original = setup_api(hass)
+    titles = set()
+    baseline = None
+    for language in ("he-IL", "en", "ar", "uk", "ru"):
+        context = llm.LLMContext(
+            platform="mcp_server", context=original.context, language=language, assistant="mcp_server", device_id=None
+        )
+        instance = await MashovDataAPI(hass, entry).async_get_api_instance(context)
+        catalog, read = instance.tools[:2]
+        titles.add(tuple(tool.title for tool in instance.tools))
+        request = llm.ToolInput(tool_name=read.name, tool_args={"dataset": "grades", "student_id": "child"})
+        results = (
+            unwrap(await catalog.async_call(hass, None, context)),
+            unwrap(await read.async_call(hass, request, context)),
+        )
+        baseline = baseline or results
+        assert results == baseline
+    assert len(titles) == 5
+
+
+async def test_access_check_registered_tools(hass):
+    from custom_components.mashov.llm_api import async_check_tools
+
+    entry, coordinator, context = setup_api(hass)
+    entry.options["enabled_data"] = ["grades", "homework"]
+    coordinator.client = SimpleNamespace(school_blocked={"grades"})
+    unregister = llm.async_register_api(hass, MashovDataAPI(hass, entry))
+    try:
+        assert await async_check_tools(hass, entry.entry_id, context.context) == {
+            "catalog": "ok",
+            "reads": 1,
+            "blocked_reads": 1,
+        }
+    finally:
+        unregister()
+
+
+async def test_school_block_hides_cached_rows_and_appears_in_catalog(hass):
+    _, coordinator, context = setup_api(hass)
+    coordinator.client = SimpleNamespace(school_blocked={"grades"})
+    catalog = unwrap(await MashovCatalogTool("account").async_call(hass, None, context))
+    assert catalog["school_blocked"] == ["grades"]
+    tool = MashovReadTool("account")
+    request = llm.ToolInput(tool_name=tool.name, tool_args={"dataset": "grades", "student_id": "child"})
+    result = unwrap(await tool.async_call(hass, request, context))
+    assert result["status"] == "forbidden"
+    assert result["metadata"] == {"school_blocked": True}
+    assert result["items"] == []
+
+
 async def test_merged_hubs_have_short_unique_stable_tool_names(hass):
     entry, _, context = setup_api(hass)
     entry.title = "שם בית ספר ארוך מאוד " * 12
@@ -60,7 +111,7 @@ async def test_merged_hubs_have_short_unique_stable_tool_names(hass):
     hass.data["mashov"][second_id] = hass.data["mashov"]["account"]
     second = MashovDataAPI(hass, second_entry)
     merged = await llm.MergedAPI([first, second]).async_get_api_instance(context)
-    assert len({tool.name for tool in merged.tools}) == 4
+    assert len({tool.name for tool in merged.tools}) == 12
     assert all(len(tool.name) <= 64 and tool.name.isascii() for tool in merged.tools)
     entry.title = "Renamed account"
     assert MashovDataAPI(hass, entry).name == first.name
@@ -152,7 +203,7 @@ async def test_healthy_parent_approvals_are_not_a_partial_failure(hass):
 async def test_permission_revocation_wrong_child_and_pagination(hass):
     entry, coordinator, context = setup_api(hass)
     api = await MashovDataAPI(hass, entry).async_get_api_instance(context)
-    assert len(api.tools) == 2
+    assert len(api.tools) == 6
     tool = MashovReadTool("account")
     args = {"dataset": "homework", "student_id": "child", "limit": 1}
     coordinator.data["by_slug"]["child"]["homework"] *= 3
@@ -310,7 +361,14 @@ async def test_read_activities_scoped_filtered_and_paginated(hass, freezer):
     assert last["items"][0]["title"] == "Ended"
     assert last["data_stale"] is True
     api = await MashovDataAPI(hass, entry).async_get_api_instance(context)
-    assert all(isinstance(t, (MashovReadTool, MashovCatalogTool)) for t in api.tools)
+    assert {t.name for t in api.tools} == {
+        "mashov__read",
+        "mashov__catalog",
+        "mashov__availability",
+        "mashov__health",
+        "mashov__all",
+        "mashov__updates",
+    }
     entry.options["enabled_data"].remove(PARENT_APPROVALS)
     with pytest.raises(HomeAssistantError):
         await read(**view)

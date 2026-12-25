@@ -1,5 +1,7 @@
 {
-  "name": "Mashov",
+  "name": "Mashov · משו״ב (משוב)",
+  "zip_release": true,
+  "filename": "mashov-hacs.zip",
   "content_in_root": false,
   "country": "IL",
   "homeassistant": "2025.3.0",

@@ -38,6 +38,8 @@ def enabled_data(options):
 def merge_selection_options(current, changes):
     """Retain old service calls without letting an obsolete key override new choices."""
     merged = {**current, **changes}
+    if not merged.get("mcp_enabled"):
+        merged.pop("mcp_manage", None)
     if CONF_ADDITIONAL_DATA in changes and CONF_ENABLED_DATA not in changes:
         selected = set(enabled_data(current)) - set(STUDENT_RESOURCES)
         selected.update(changes[CONF_ADDITIONAL_DATA] or [])

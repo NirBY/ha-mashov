@@ -2,7 +2,7 @@
 
 # Mashov — Home Assistant integration (HACS)
 
-Unofficial integration for **משו״ב (Mashov)**. Choose which school data to bring into Home Assistant for each account and school hub.
+Bring **Mashov (משו״ב / משוב)** homework, grades, timetables, attendance and school notices into Home Assistant. Choose data by account, automate alerts by update type and optionally connect an AI assistant via MCP.
 
 Community project; not affiliated with Mashov. [Release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
@@ -44,7 +44,7 @@ GIF times are approximate chapter starts. Enable the corresponding data sources 
 
 Requires **Home Assistant 2025.3 or newer**.
 
-**HACS:** open **HACS → Integrations → ⋯ → Custom repositories**, add `https://github.com/NirBY/ha-mashov` as an **Integration**, install Mashov and restart Home Assistant.
+**Marketplace / HACS** — Open **Settings → Marketplace** on Home Assistant 2026.11 or later, or HACS on older versions. Search for **Mashov**, download the integration and restart Home Assistant. If you use a country filter, include Israel.
 
 **Manual:** copy `custom_components/mashov` to `/config/custom_components/mashov`, then restart Home Assistant.
 
@@ -180,7 +180,7 @@ Select **Parent approvals — trips and forms (read only)**. Each child gets a *
 
 **Nothing is answered unless you turn it on.** By default the integration only reads Mashov's lists. With the hub option **🔴 Write permissions → Allow answering parent approvals** (off by default, needs Parent approvals), a signed-in administrator can answer a trip or activity with the [`mashov.answer_school_activity`](docs/services.md#mashovanswer_school_activity) service. Before sending, it checks Mashov again and refuses activities past their deadline or without one, activities with questions, and children the activity does not cover. Forms, activities with questions and the yearly digital approval stay in the Mashov app.
 
-The portal's list toggles are hub options too: **show ended activities**, **hide answered activities** and **newest first**. They apply to each child's `activities` attribute and the [MCP activities view](docs/homework-and-mcp.md). The pending count and data collection stay the same. MCP remains read-only even when write permission is enabled. Answers are fetched only for activities that are still open or whose deadline passed in the last 7 days. Times are school-local (Israel). A failed source shows `unknown`, not 0. The form fields are not yet verified against a live account.
+The portal's list toggles are hub options too: **show ended activities**, **hide answered activities** and **newest first**. They apply to each child's `activities` attribute and the [MCP activities view](docs/homework-and-mcp.md). The pending count and data collection stay the same. MCP cannot answer school activities, even when school writes are enabled. Answers are fetched only for activities that are still open or whose deadline passed in the last 7 days. Times are school-local (Israel). A failed source shows `unknown`, not 0. The form fields are not yet verified against a live account.
 
 ### 🧠 Entities (per child)
 
@@ -208,7 +208,7 @@ Mailbox is also a hub-level entity, with unread count and recent conversation at
 Each child has a native HA homework checklist with completion saved locally across
 refreshes and restarts. Nothing is written back to Mashov.
 
-An optional read-only MCP connection lets AI bots answer questions such as “What
+An optional MCP connection lets AI bots answer questions such as “What
 homework does each child have?” or summarize grades, behavior and school notices.
 Enable MCP separately for each hub, then select only its Mashov APIs in Home
 Assistant's MCP Server settings. Connect a compatible client using Streamable HTTP
@@ -224,13 +224,15 @@ message channels and do not connect to MCP by themselves.
 | [Services](docs/services.md) | Refresh, option changes, schedule maps and dashboard creation examples |
 | [Automation blueprints](docs/blueprints.md) | Homework/behavior announcement, bag reminder and new noticeboard notifications |
 | [Mashov Live dashboard](docs/dashboard.md) | Setup, family visibility, student popups and desktop/mobile picture examples |
-| [Homework checklists and MCP](docs/homework-and-mcp.md) | Per-child completion and read-only access to all selected school datasets |
+| [Homework checklists and MCP](docs/homework-and-mcp.md) | Per-child completion, selected school datasets and optional local management |
 | [Lovelace card examples](examples/lovelace/README.md) | Timetable, homework, behavior and refresh cards with pictures and entity placeholders |
 
 ## Troubleshooting
 
 - **401 / authentication failures**: check credentials and school choice, and update credentials through **Configure**. New credentials are tried before they are saved, and the hub logs in with them right away instead of at its next scheduled refresh. Password-change responses display a link to the Mashov login page.
-- **403 / school-disabled resources**: core resources such as weekly plan retry after 1 hour, then 6 hours, then 24 hours. Each student's resource has its own cooldown, which resets after success. Optional resources use a separate 24-hour cooldown. A school permission denial does not necessarily mean the password is wrong.
+- **School permission checks** in the hub options run daily at 06:00 in Home Assistant's local time by default. Choose another time, Sundays only, or Off. This separate check signs in again to get current school settings. It immediately refreshes newly accessible data you selected, even if the regular schedule is less frequent. Turning it off still allows normal sign-ins to update permissions.
+- **🔒 Blocked by the school** appears in hub settings and refresh schedules when Mashov's login settings indicate a restriction. The integration skips those requests and keeps your selections. Term grades and report cards are independent. An empty list alone never triggers a lock.
+- **HTTP 403** can still occur for sources without advance permission information. Core student resources retry after 1 hour, then 6 hours, then 24 hours. Each student's resource has its own cooldown, which resets after success. Optional resources use a separate 24-hour cooldown.
 - **HTTP 5xx on a data type (possibly closed by the school)**: when every request for one data type returns a server error on three separate refreshes, at least an hour apart, the integration stops fetching that type and creates a **Mashov data type turned off** notice under **Settings → System → Repairs**. One successful or non-5xx result resets the count. A refresh only counts while Mashov answers another data type, in the same refresh or within the hour before, so an outage of the whole portal never switches anything off. A failed refresh never switches anything off. To fetch the type again, select it under **Configure → Data to fetch**. The count is kept in memory, so after a restart it starts again; with a daily schedule, three refreshes take about three days.
 - **Startup connection failures**: HA retries transient setup failures when no cached data is available. When cached data exists, the integration retains it until a refresh succeeds.
 - **Different host**: open **Options → API base** and paste the base prefix you see in your browser DevTools Network tab (up to `/api/`).

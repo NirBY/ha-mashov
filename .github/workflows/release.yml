@@ -27,12 +27,15 @@ jobs:
         run: |
           cd custom_components
           zip -r ../mashov.zip mashov/ -x "*/__pycache__/*" "*.pyc"
-          cd ..
+          cd mashov
+          zip -r ../../mashov-hacs.zip . -x "*/__pycache__/*" "*.pyc"
+          cd ../..
+          unzip -p mashov-hacs.zip manifest.json | jq -e --arg version "$(cat VERSION)" '.domain == "mashov" and .version == $version'
 
       - name: Upload release asset
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "$GITHUB_REF_NAME" ./mashov.zip --clobber
+        run: gh release upload "$GITHUB_REF_NAME" ./mashov-hacs.zip ./mashov.zip --clobber
 
       - name: Notify HACS
         run: |

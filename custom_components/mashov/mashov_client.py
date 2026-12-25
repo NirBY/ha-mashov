@@ -50,6 +50,7 @@ from .data_selection import (
     enabled_data as resolve_enabled_data,
 )
 from .mailbox import fetch_mailbox
+from .school_permissions import school_blocks
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant  # type: ignore[import]  # pyright: ignore[reportMissingImports]
@@ -336,6 +337,14 @@ class MashovClient:
         return self._login_page_url
 
     @property
+    def school_blocked(self) -> set[str]:
+        """Use the current login, including a restored session before first refresh."""
+        saved = self._saved_auth or {}
+        if not self._auth_data and str(saved.get("session_year", self.year)) != str(self.year):
+            return set()
+        return school_blocks(self._auth_data or saved.get("local_auth") or {})
+
+    @property
     def auth_data(self) -> dict[str, Any]:
         """Return authentication data for persistence."""
         # Export cookies from jar if session is open
@@ -492,6 +501,28 @@ class MashovClient:
         cookie = cookies.get("uniquId")
         if self._valid_device_pass(device_pass) and cookie and cookie.value:
             self._device_auth = {"pass": device_pass, "uniquId": cookie.value, "binding": self._device_binding()}
+
+    async def async_refresh_permissions(self) -> set[str]:
+        """Refresh the login snapshot without probing student routes or restoring old cookies."""
+        async with self._login_lock:
+            self._raise_recent_login_failure()
+            before = self.school_blocked
+            previous = self._auth_data or (self._saved_auth or {}).get("local_auth") or {}
+            self._saved_auth = None
+            try:
+                await self.async_init(None)
+            except MashovError:
+                # A failed login may already have cleared cookies. Keep the previous
+                # permissions visible but require a valid session before the next GET.
+                self._auth_data = previous
+                self._headers.pop("X-Csrf-Token", None)
+                raise
+            changed = before ^ self.school_blocked
+            for cooldown in (self._endpoint_cooldown, self._resource_retry_after):
+                for pair in list(cooldown):
+                    if pair[1] in changed:
+                        cooldown.pop(pair)
+            return changed
 
     async def _ensure_valid_session(self):
         """Ensure session is valid, re-logging in if necessary, with concurrency protection.
@@ -757,7 +788,7 @@ class MashovClient:
                     children = self._auth_data.get("accessToken", {}).get("children", [])
                     if not children or not children[0].get("childGuid"):
                         raise MashovError("Cached session has no student metadata")
-                    if "timetable" not in self.enabled_data:
+                    if "timetable" not in self.enabled_data or "timetable" in self.school_blocked:
                         # Do not query a deselected dataset just to validate a cookie.
                         # The first selected request handles a stale session via 401.
                         await self._extract_students()
@@ -1072,6 +1103,8 @@ class MashovClient:
         try:
             # One re-login retry on 401, then give up for this cycle.
             for attempt in range(2):
+                if key in self.school_blocked:
+                    return "forbidden", None
                 async with self._session.get(url, headers=self._headers) as response:
                     if response.status == 401:
                         if attempt == 0:
@@ -1201,8 +1234,10 @@ class MashovClient:
         # School codes differ: fetch their canonical definitions only when a
         # student's attendance counters are actually due, once per refresh.
         attendance_types, attendance_status = [], "not_fetched"
-        if ATTENDANCE_COUNTS in selected and any(
-            student_data is None or ATTENDANCE_COUNTS in student_data.get(stu["id"], ()) for stu in students
+        if (
+            ATTENDANCE_COUNTS in selected
+            and ATTENDANCE_COUNTS not in self.school_blocked
+            and any(student_data is None or ATTENDANCE_COUNTS in student_data.get(stu["id"], ()) for stu in students)
         ):
             attendance_status, attendance_types = await self._fetch_account_route("achvas", "attendance_types", list)
 
@@ -1238,6 +1273,9 @@ class MashovClient:
                     return []
                 if url_key not in student_selected:
                     source_status[url_key] = "not_fetched"
+                    return []
+                if url_key in self.school_blocked:
+                    source_status[url_key] = "forbidden"
                     return []
                 url = urls[url_key]
                 cooldown_key = (sid, url_key)
@@ -1322,7 +1360,9 @@ class MashovClient:
             for key in self.additional_data:
                 if key not in student_selected:
                     continue
-                if key == ATTENDANCE_COUNTS:
+                if key in self.school_blocked:
+                    additional[key] = {"items": [], "status": "forbidden"}
+                elif key == ATTENDANCE_COUNTS:
                     additional[key] = await self._fetch_attendance_counts(
                         sid, attendance_status, attendance_types, additional.get("study_groups")
                     )
@@ -1355,7 +1395,11 @@ class MashovClient:
         holidays_status = "not_fetched" if "holidays" in self.enabled_data else "disabled"
         try:
             url = self._endpoints.get("holidays")
-            if url and "holidays" in selected:
+            holiday_key = ("account", "holidays")
+            retry_after, previous = self._resource_retry_after.get(holiday_key, (0, "not_fetched"))
+            if "holidays" in selected and time.monotonic() < retry_after:
+                holidays_status = previous
+            elif url and "holidays" in selected:
                 for attempt in range(2):
                     async with self._session.get(url, headers=self._headers) as resp:
                         if resp.status == 401 and attempt == 0:
@@ -1363,6 +1407,8 @@ class MashovClient:
                             continue
                         if resp.status >= 400:
                             holidays_status = f"http_{resp.status}"
+                            if resp.status == 403:
+                                self._resource_retry_after[holiday_key] = (time.monotonic() + 86400, holidays_status)
                             break
                         holidays_raw = await resp.json(content_type=None)
                         if not isinstance(holidays_raw, list):

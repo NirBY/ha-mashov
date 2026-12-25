@@ -1,21 +1,29 @@
-# v1.9.0 — Notification-based refresh and parent approvals
+# v1.10.0 — School permissions, update events and MCP management
 
-### Notification-based refresh is now on by default
+### School permissions and automatic refresh
 
-You no longer have to wait for the next scheduled refresh to see a new grade or homework assignment. Every 15 minutes by default, Home Assistant checks Mashov’s notification list and refreshes the affected data you’ve enabled. You can change the interval (5–60 minutes) or turn it off under **Refresh schedules**. If you already turned it off, your choice is preserved.
+The schedule editor now shows **🔒 Blocked by the school** when Mashov reports a restriction at sign-in. Home Assistant skips those requests, keeps your selections and refreshes newly available sources when access returns. An empty list alone never triggers a lock.
 
-This uses read-only polling of the Mashov notification list. It doesn’t mark notifications as read or use Firebase push. Regular refreshes continue for data that may have no notification, including noticeboard posts and holidays.
+The separate check runs daily at **06:00 local time** by default. Choose a different time, Sundays only or Off in the hub options. Run `mashov.check_access` to check access immediately.
 
-### Parent approvals and a separate write permission
+![Schedule editor showing a blocked weekly plan and term grades with sample data](https://raw.githubusercontent.com/NirBY/ha-mashov/v1.10.0/docs/images/school-access-110.png)
 
-Thanks to [Ziv Daniel (@ziv-daniel)](https://github.com/ziv-daniel) for contributing parent approval answers and activity list filters in [PR #32](https://github.com/NirBY/ha-mashov/pull/32).
+### Up to nine MCP tools per account
 
-**Writing to Mashov is off by default.** Select **Parent approvals** under **Data to fetch**, then open **🔴 Write permissions in Mashov** and enable **Allow answering parent approvals**. Enabling the switch alone sends nothing.
+Six read tools let an authenticated Home Assistant administrator browse the catalog, query a data type, search across sources, review recent updates, find missing or disabled data and check connection health.
 
-![Mashov write permissions with Allow answering parent approvals switched off](https://raw.githubusercontent.com/NirBY/ha-mashov/v1.9.0/docs/images/write-permissions-en.jpg)
+**Local management is opt-in for each account.** It adds change history, access to available cached files and actions to refresh data, check permissions, select sources and edit schedules or preferences. Grant this access only to trusted clients. MCP cannot change credentials, grant itself access or send answers to the school.
 
-A signed-in administrator can use [mashov.answer_school_activity](https://github.com/NirBY/ha-mashov/blob/v1.9.0/docs/services.md#mashovanswer_school_activity) to approve, approve with conditions or decline an activity, with an optional remark. The integration checks the deadline and the child’s eligibility before sending. Use Mashov for activities with questions, forms and the annual declaration.
+![Example client showing the nine tools returned by MCP with account prefixes removed](https://raw.githubusercontent.com/NirBY/ha-mashov/v1.10.0/docs/images/mcp-tools-110.png)
 
-### Activity lists in Home Assistant and MCP
+### Separate updates by type
 
-You can show ended activities, hide answered activities and sort newest first. The child’s pending count stays unchanged. The [read-only MCP tool](https://github.com/NirBY/ha-mashov/blob/v1.9.0/docs/homework-and-mcp.md) now supports the same filtered activity list for each child. MCP cannot submit answers, even when write permission is enabled.
+Each selected source has its own Home Assistant event entity. Use `mashov_school_update` to route additions by student and type, including homework details, to an automation such as Telegram. Configure the destination in Home Assistant and restrict it to trusted recipients. MCP clients can retrieve changes using a history cursor. Notification refresh still checks the Mashov notification list on a schedule.
+
+### Upgrade
+
+Search for **Mashov** in Settings → Marketplace on Home Assistant 2026.11 and later, or in HACS on earlier versions. The catalog now has a dedicated `mashov-hacs.zip` archive. For manual installation, extract `mashov.zip` into `custom_components/`.
+
+Restart Home Assistant after updating. Reconnect MCP clients after changing access so they discover the current tools. The new settings include English, Hebrew, Arabic, Russian and Ukrainian translations.
+
+[Setup and MCP guide](https://github.com/NirBY/ha-mashov/blob/v1.10.0/docs/homework-and-mcp.md) · [מדריך להקמת סוכן בעברית](https://github.com/NirBY/ha-mashov/blob/v1.10.0/docs/mashov-agent-he.md) · [Full changes](https://github.com/NirBY/ha-mashov/compare/v1.9.0...v1.10.0)
