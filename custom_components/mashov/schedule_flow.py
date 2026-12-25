@@ -17,6 +17,7 @@ from .data_schedule import (
     normalized_schedule,
 )
 from .data_selection import APPROVALS_DISPLAY_OPTIONS, CONF_ALLOW_APPROVAL_ANSWERS, DATA_KEYS, enabled_data
+from .school_permissions import entry_blocks
 
 FORM_SECTIONS = {
     "data": {
@@ -27,6 +28,7 @@ FORM_SECTIONS = {
         "mailbox_attachment_max_mb",
         *APPROVALS_DISPLAY_OPTIONS,
     },
+    "school_permissions": {"permission_check", "permission_time"},
     "write_permissions": {CONF_ALLOW_APPROVAL_ANSWERS},
     "refresh": {
         "schedule_type",
@@ -38,7 +40,14 @@ FORM_SECTIONS = {
         "notification_interval",
     },
     "account": {"username", "password", "school_name", "automatic_school_year"},
-    "advanced": {"homework_days_back", "homework_days_forward", "api_base", "max_items_in_attributes", "mcp_enabled"},
+    "advanced": {
+        "homework_days_back",
+        "homework_days_forward",
+        "api_base",
+        "max_items_in_attributes",
+        "mcp_enabled",
+        "mcp_manage",
+    },
 }
 # Refresh fields that the inline schedule editor does not replace.
 NOTIFICATION_FIELDS = frozenset({"notification_refresh", "notification_interval"})
@@ -189,6 +198,8 @@ class DataScheduleFlow:
         return translations.get(f"component.{DOMAIN}.selector.{selector}.options.{value}", str(value))
 
     def _schedule_description(self, translations, options, key):
+        if key in entry_blocks(self.hass, getattr(self, "_config_entry", None)):
+            return "🔒 " + self._label(translations, "schedule_editor", "school_blocked")
         options = {**options, **(self.hass.data.get(DOMAIN, {}).get("yaml_options", {}) or {})}
         schedule = effective_schedule(options, key)
         kind = schedule[CONF_SCHEDULE_TYPE]
@@ -224,8 +235,13 @@ class DataScheduleFlow:
         title = self._label(labels, "schedule_scope", "summary_title")
         help_title = self._label(labels, "schedule_scope", "help_title")
         help_text = self._label(labels, "schedule_scope", "help_text")
+        blocked = entry_blocks(self.hass, getattr(self, "_config_entry", None))
+        warning = ""
+        if blocked:
+            names = ", ".join(self._label(labels, "enabled_data", key) for key in DATA_KEYS if key in blocked)
+            warning = f"🔒 **{self._label(labels, 'schedule_editor', 'school_blocked')}** — {names}\n\n"
         return (
-            f"<details>\n<summary>{title}</summary>\n\n" + "\n".join(rows) + "\n\n</details>\n\n"
+            f"{warning}<details>\n<summary>{title}</summary>\n\n" + "\n".join(rows) + "\n\n</details>\n\n"
             f"<details>\n<summary>ⓘ {help_title}</summary>\n\n{help_text}\n\n</details>"
         )
 

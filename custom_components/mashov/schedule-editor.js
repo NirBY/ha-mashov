@@ -62,6 +62,7 @@ class MashovScheduleEditor extends HTMLElement {
   }
   current() {const target=this.target();return this.key==='general'?target.general:target.overrides[this.key];}
   describe(key) {
+    if(this.entry.school_blocked?.includes(key)) return '🔒 '+this.t.school_blocked;
     const s=this.effective(key); let text=this.t[s.schedule_type];
     text+=' · '+(s.schedule_type==='interval'?s.schedule_interval+' '+this.t.minute_unit:s.schedule_time);
     if(s.schedule_type==='weekly') text+=' · '+s.schedule_days.map(d=>this.day(d)).join(', ');
@@ -84,7 +85,7 @@ class MashovScheduleEditor extends HTMLElement {
       ${this.newHub?`<h2>${escape(t.register_title)}</h2><section><h2>${escape(t.account)}</h2><div class="account-grid">${['username','password','school_name'].map(field=>`<div><label for="${field}">${escape(t[field])}</label><input id="${field}" type="${field==='password'?'password':'text'}" required autocomplete="${field==='password'?'new-password':'off'}" value="${escape(this.accountDraft[field])}"></div>`).join('')}</div><p class="muted">${escape(t.choose_school_id)}</p></section><details><summary>${escape(t.select_data)}</summary><div class="datasets">${this.payload.datasets.map(d=>`<label><input type="checkbox" data-source="${escape(d.key)}" ${this.entry.enabled.includes(d.key)?'checked':''}>${escape(d.label)}</label>`).join('')}</div></details>`:`<label for="hub">${escape(t.hub)}</label><select id="hub">${this.payload.entries.map(e=>`<option value="${escape(e.entry_id)}" ${e.entry_id===this.entryId?'selected':''}>${escape(e.title)}</option>`).join('')}</select>`}
       ${!this.newHub?`<label for="student">${escape(t.student)}</label><select id="student">${(this.entry.students||[]).map(st=>`<option value="${escape(st.id)}" ${this.studentId===st.id?'selected':''}>${escape(st.name)}</option>`).join('')}<option value="" ${!this.studentId?'selected':''}>${escape(t.account_schedules)}</option></select><p class="muted">${escape(this.studentId?t.student_help:t.account_help)}</p>`:`<p class="muted">${escape(t.registration_students)}</p>`}
       <section aria-labelledby="title"><div class="row"><h2 id="title">${escape(t.title)}</h2><button type="button" class="info" id="help" title="${escape(t.help)}" aria-label="${escape(t.help)}" aria-expanded="false">i</button></div><p id="help-text" hidden>${escape(t.help)}</p><p class="muted">${escape(t.timezone)}: ${escape(this.payload.timezone)}</p>
-      <label for="dataset">${escape(t.data)}</label><select id="dataset"><option value="general" ${this.key==='general'?'selected':''}>${escape(t.general)}</option>${this.datasets.map(d=>`<option value="${escape(d.key)}" ${this.key===d.key?'selected':''}>${escape(d.label)}${this.embedded||this.entry.enabled.includes(d.key)?'':' — '+escape(t.disabled)}</option>`).join('')}</select>
+      <label for="dataset">${escape(t.data)}</label><select id="dataset"><option value="general" ${this.key==='general'?'selected':''}>${escape(t.general)}</option>${this.datasets.map(d=>`<option value="${escape(d.key)}" ${this.key===d.key?'selected':''}>${escape(this.datasetLabel(d))}</option>`).join('')}</select>
       <div id="controls"></div>${Object.keys(this.payload.yaml_schedule).length?`<p class="muted">${escape(t.yaml)}</p>`:''}</section>
       <details><summary>${escape(t.summary)}</summary><div class="scroll"><table><thead><tr><th>${escape(t.data)}</th><th>${escape(t.title)}</th></tr></thead><tbody id="summary"></tbody></table></div></details>
       <div class="status" id="message" role="status"></div><footer><button class="primary" id="submit" ${this.busy?'disabled':''}>${escape(t.submit)}</button><button id="reset" ${this.busy?'disabled':''}>${escape(t.reset)}</button><span class="muted" id="dirty"></span></footer></main>`;
@@ -120,7 +121,11 @@ class MashovScheduleEditor extends HTMLElement {
     } catch {this.message='error';}
     finally {this.busy=false;this.render();}
   }
-  refreshChoices() { for(const option of this.$('dataset').options) {if(option.value==='general') continue;const dataset=this.payload.datasets.find(d=>d.key===option.value);option.textContent=dataset.label+(this.embedded||this.entry.enabled.includes(dataset.key)?'':' — '+this.t.disabled);} }
+  datasetLabel(dataset) {
+    if(this.entry.school_blocked?.includes(dataset.key)) return dataset.label+' — 🔒 '+this.t.school_blocked;
+    return dataset.label+(this.embedded||this.entry.enabled.includes(dataset.key)?'':' — '+this.t.disabled);
+  }
+  refreshChoices() { for(const option of this.$('dataset').options) {if(option.value==='general') continue;const dataset=this.payload.datasets.find(d=>d.key===option.value);option.textContent=this.datasetLabel(dataset);} }
   controls() {
     const t=this.t, shared=(this.key!=='general'||!!this.studentId)&&!this.current(), s=this.current()||this.effective(this.key), kind=s.schedule_type;
     this.$('controls').innerHTML=`${this.key==='general'&&!this.studentId?'':`<div class="row"><input id="inherit" type="checkbox" ${shared?'checked':''}><label for="inherit">${escape(this.key==='general'?t.inherit_defaults:t.inherit)}</label></div>`}

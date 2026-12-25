@@ -145,7 +145,8 @@ async def test_existing_hub_upgrade_preserves_selection_and_entities(hass, optio
         assert set(entry.options["enabled_data"]) == set(LEGACY_CORE_DATA) | set(options.get("additional_data", []))
         registry = er.async_get(hass)
         entities = er.async_entries_for_config_entry(registry, entry.entry_id)
-        assert len(entities) == 9 + len(options.get("additional_data", []))
+        assert len([e for e in entities if e.domain == "event"]) == len(entry.options["enabled_data"])
+        assert len([e for e in entities if e.domain != "event"]) == 9 + len(options.get("additional_data", []))
         assert len([entity for entity in entities if entity.domain == "todo"]) == 1
         assert all(entity.disabled_by is None for entity in entities)
         assert not any(entity.unique_id.endswith("_mailbox") for entity in entities)
@@ -364,8 +365,8 @@ async def test_new_selection_forces_refresh_even_with_recent_daily_cache(hass, m
         client.async_fetch_all.assert_awaited_once()
         registry = er.async_get(hass)
         entities = er.async_entries_for_config_entry(registry, mock_config_entry.entry_id)
-        assert len(entities) == 1
-        assert entities[0].unique_id.endswith("_mailbox")
+        assert sorted(e.domain for e in entities) == ["event", "sensor"]
+        assert all(e.unique_id.endswith("_mailbox") for e in entities)
         await hass.config_entries.async_unload(mock_config_entry.entry_id)
     finally:
         patcher.stop()

@@ -25,6 +25,7 @@ from homeassistant.helpers.selector import (  # type: ignore[import-not-found]
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TimeSelector,
 )
 import voluptuous as vol  # type: ignore[import-not-found]
 
@@ -86,6 +87,7 @@ from .notifications import (
 )
 from .pending_auth import hand_over_auth
 from .schedule_flow import DataScheduleFlow, schedule_fields
+from .school_permissions import CHECK_MODES, CONF_PERMISSION_CHECK, CONF_PERMISSION_TIME, DEFAULT_CHECK_TIME
 
 
 def _plain_school_name(name, semel, catalog_options=None):
@@ -677,7 +679,17 @@ class OptionsFlowHandler(DataScheduleFlow, config_entries.OptionsFlow):
                 vol.Optional(CONF_SCHEDULE_INTERVAL, default=options[CONF_SCHEDULE_INTERVAL]): vol.All(
                     int, vol.Range(min=5, max=1440)
                 ),
-                # Opt-in, read-only check of Mashov's notification list (notifications.py).
+                vol.Optional(
+                    CONF_PERMISSION_CHECK, default=current_options.get(CONF_PERMISSION_CHECK, "daily")
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=list(CHECK_MODES), translation_key="permission_check", mode=SelectSelectorMode.DROPDOWN
+                    )
+                ),
+                vol.Optional(
+                    CONF_PERMISSION_TIME, default=current_options.get(CONF_PERMISSION_TIME, DEFAULT_CHECK_TIME)
+                ): TimeSelector(),
+                # Read-only check of Mashov's notification list (notifications.py).
                 vol.Optional(
                     CONF_NOTIFICATION_REFRESH,
                     default=bool(current_options.get(CONF_NOTIFICATION_REFRESH, DEFAULT_NOTIFICATION_REFRESH)),
@@ -687,6 +699,7 @@ class OptionsFlowHandler(DataScheduleFlow, config_entries.OptionsFlow):
                 ),
                 vol.Optional(CONF_EDIT_DATA_SCHEDULES, default=False): bool,
                 vol.Optional("mcp_enabled", default=current_options.get("mcp_enabled", False)): bool,
+                vol.Optional("mcp_manage", default=current_options.get("mcp_manage", False)): bool,
                 vol.Optional(CONF_MAX_ITEMS_IN_ATTRIBUTES, default=options[CONF_MAX_ITEMS_IN_ATTRIBUTES]): vol.All(
                     int, vol.Range(min=10, max=500)
                 ),

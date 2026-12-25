@@ -23,6 +23,7 @@ from .data_schedule import (
     normalized_schedule,
 )
 from .data_selection import DATA_KEYS, enabled_data
+from .school_permissions import entry_blocks
 
 
 def revision(entry):
@@ -77,6 +78,7 @@ async def websocket_get(hass, connection, msg):
                     "general": normalized_schedule(entry.options),
                     "overrides": dict(entry.options.get(CONF_DATA_SCHEDULES) or {}),
                     "enabled": sorted(enabled_data(entry.options)),
+                    "school_blocked": sorted(entry_blocks(hass, entry)),
                     "student_schedules": dict(entry.options.get(CONF_STUDENT_SCHEDULES) or {}),
                     "students": list(
                         (hass.data.get(DOMAIN, {}).get(entry.entry_id, {}).get("coordinator").data or {}).get(

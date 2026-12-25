@@ -8,8 +8,11 @@ and refreshes run on a user-chosen schedule (daily, weekly or fixed interval).
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 import contextlib
 from datetime import datetime, time as dt_time, timedelta
+from hashlib import sha256
+import json
 import logging
 import time
 
@@ -29,6 +32,7 @@ from homeassistant.helpers import (
     device_registry as dr,
     issue_registry as ir,  # type: ignore
 )
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import (  # type: ignore
     async_call_later,
     async_track_time_change,
@@ -119,6 +123,13 @@ from .notifications import (
 )
 from .pending_auth import take_pending_auth
 from .reporting import is_internal_error, issue_report_url, technical_log
+from .school_permissions import (
+    CHECK_MODES,
+    CONF_PERMISSION_CHECK,
+    CONF_PERMISSION_TIME,
+    DEFAULT_CHECK_TIME,
+    schedule_permission_check,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -339,6 +350,7 @@ SET_OPTIONS_SCHEMA = vol.Schema(
         vol.Optional("entry_id"): cv.string,
         vol.Optional("automatic_school_year"): cv.boolean,
         vol.Optional("mcp_enabled"): cv.boolean,
+        vol.Optional("mcp_manage"): cv.boolean,
         vol.Optional(CONF_MAX_ITEMS_IN_ATTRIBUTES): _int_in(10, 500),
         vol.Optional(CONF_ADDITIONAL_DATA): vol.All(cv.ensure_list, [vol.In(STUDENT_RESOURCES)]),
         vol.Optional(CONF_ENABLED_DATA): vol.All(cv.ensure_list, [vol.In(DATA_KEYS)]),
@@ -363,6 +375,8 @@ SET_OPTIONS_SCHEMA = vol.Schema(
         vol.Optional(CONF_HOMEWORK_DAYS_FORWARD): _int_in(1, 120),
         vol.Optional(CONF_API_BASE): vol.Match(r"^https?://"),
         vol.Optional(CONF_NOTIFICATION_REFRESH): cv.boolean,
+        vol.Optional(CONF_PERMISSION_CHECK): vol.In(CHECK_MODES),
+        vol.Optional(CONF_PERMISSION_TIME): vol.Match(r"^([01]?[0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?$"),
         vol.Optional(CONF_NOTIFICATION_INTERVAL): _int_in(MIN_NOTIFICATION_INTERVAL, MAX_NOTIFICATION_INTERVAL),
     },
     extra=vol.REMOVE_EXTRA,
@@ -461,7 +475,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
         _, errors = mailbox_option_errors(payload, entry.options)
         if errors:
             raise ServiceValidationError(_SERVICE_OPTION_ERRORS[next(iter(errors.values()))])
-        if "mcp_enabled" in payload:
+        if "mcp_enabled" in payload or "mcp_manage" in payload:
             await _require_admin_user(hass, call, "Only an authenticated administrator can change Mashov MCP exposure")
         if payload.get(CONF_ALLOW_APPROVAL_ANSWERS):
             # An automation must not grant itself write access to Mashov.
@@ -485,6 +499,45 @@ def _async_register_services(hass: HomeAssistant) -> None:
         await async_handle_answer(hass, call)
 
     hass.services.async_register(DOMAIN, "refresh_now", _handle_refresh, schema=REFRESH_NOW_SCHEMA)
+
+    async def _handle_check_access(call: ServiceCall) -> ServiceResponse:
+        """Run the scheduled check on demand and verify enabled read tools as the caller."""
+        await _require_admin_user(hass, call, "Checking access requires a signed-in administrator")
+        results = []
+        for entry in hass.config_entries.async_entries(DOMAIN):
+            if call.data.get("entry_id") not in (None, entry.entry_id):
+                continue
+            coordinator = hass.data[DOMAIN].get(entry.entry_id, {}).get("coordinator")
+            if not coordinator:
+                continue
+            manage = entry.options.get("mcp_enabled") and entry.options.get("mcp_manage")
+            checked = False if manage else await coordinator.async_check_permissions(manual=True)
+            result = {
+                "checked": checked,
+                "school_blocked": sorted(coordinator.client.school_blocked),
+                "writes_enabled": bool(entry.options.get(CONF_ALLOW_APPROVAL_ANSWERS)),
+                "tools": "disabled",
+            }
+            if entry.options.get("mcp_enabled"):
+                from .llm_api import async_check_tools
+
+                result["tools"] = await async_check_tools(hass, entry.entry_id, call.context, manage=manage)
+                if manage:
+                    result["checked"] = result["tools"]["permission_check"]
+                    result["school_blocked"] = sorted(coordinator.client.school_blocked)
+            results.append(result)
+        if not results:
+            raise ServiceValidationError("No matching Mashov hub is loaded")
+        return {"hubs": results}
+
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        "check_access",
+        _handle_check_access,
+        schema=REFRESH_NOW_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
     # Admin-only: the one service that writes to Mashov (a parent's answer to an activity).
     # It also needs the hub option allow_approval_answers, which is off by default.
     async_register_admin_service(
@@ -1288,6 +1341,11 @@ async def _async_setup_scheduler(
     unsubs = []
     caught_up: set = set()
 
+    mode = merged.get(CONF_PERMISSION_CHECK, "daily")
+    if mode in ("daily", "weekly") and enabled_data(merged):
+        clock = _as_hhmm(merged.get(CONF_PERMISSION_TIME, DEFAULT_CHECK_TIME), DEFAULT_CHECK_TIME)
+        unsubs.append(schedule_permission_check(hass, coordinator, mode, clock))
+
     # A new Mashov notification refreshes its data types between scheduled runs.
     # The watcher outlives reschedules (it remembers what it has seen); only its timer is replaced.
     if merged.get(CONF_NOTIFICATION_REFRESH, DEFAULT_NOTIFICATION_REFRESH):
@@ -1455,6 +1513,40 @@ class MashovCoordinator(DataUpdateCoordinator):
                 self.failed_datasets = set(enabled_data(getattr(self.entry, "options", {})))
                 raise
 
+    async def async_check_permissions(self, *, manual=False) -> bool:
+        """Serialize the login with data refreshes and publish only changed selections."""
+        async with self._refresh_slot():
+            if self._stopped or (
+                not manual and (self.auth_failed or self.entry.options.get(CONF_PERMISSION_CHECK) == "off")
+            ):
+                return False
+            try:
+                changed = await self.client.async_refresh_permissions()
+            except MashovPasswordChangeRequiredError as exc:
+                self.auth_failed = self.data_stale = True
+                _async_show_password_change_notification(self.hass, self.entry, exc)
+                return False
+            except MashovAuthError as exc:
+                self.auth_failed = self.data_stale = True
+                _async_show_auth_notification(self.hass, self.entry, exc, self.client.login_page_url)
+                return False
+            except MashovError:
+                _LOGGER.warning("Mashov school permission check failed, retaining previous permissions")
+                return False
+            self.auth_failed = False
+            requested = changed & set(enabled_data(self.entry.options))
+            if not requested or self._stopped:
+                return not self._stopped
+            # Newly blocked keys publish forbidden without a GET. Newly granted
+            # keys fetch now without waiting for their next scheduled refresh.
+            try:
+                data = await self._async_fetch_data(requested, keep_refresh_ts=True)
+            except UpdateFailed:
+                self.failed_datasets.update(requested)
+                return False
+            self._async_publish(data)
+            return not self.auth_failed
+
     async def async_refresh_datasets(self, keys, student_data=None, *, notified=False) -> bool:
         """Serialize scheduled groups and publish a merged snapshot atomically.
 
@@ -1514,6 +1606,125 @@ class MashovCoordinator(DataUpdateCoordinator):
         await super().async_shutdown()
         if done := getattr(self, "_active_done", None):
             await done.wait()
+
+    def _stamp_changes(self, previous, data):
+        """Keep a bounded local change feed for accounts opting into management."""
+        changes = {}
+        options = self.entry.options
+        track = options.get("mcp_enabled") and options.get("mcp_manage")
+        cursor = previous.get("change_cursor", 0)
+        history = []
+        allowed = set()
+        names = {str(s["id"]): s.get("name", "") for s in data.get("students", [])}
+
+        def send(key, sid, items):
+            if not items:
+                return
+            assignments = []
+            if key == "homework":
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    assignments.append(
+                        {k: str(item.get(k) or "") for k in ("lesson_date", "subject_name", "homework", "remark")}
+                    )
+            async_dispatcher_send(
+                self.hass, f"mashov_update_{self.entry.entry_id}_{key}", names.get(sid, ""), len(items), assignments
+            )
+
+        old_groups = {
+            str(s["id"]): previous.get("by_slug", {}).get(s["slug"], {})
+            for s in previous.get("students", [])
+            if "slug" in s
+        }
+
+        def record(name, old, new, valid):
+            nonlocal cursor
+            if track and name.split("/", 1)[1] not in getattr(self.client, "school_blocked", set()):
+                allowed.add(name)
+            if valid and old is not None and old != new:
+                changes[name] = self.last_successful_update
+                sid, key = name.split("/", 1)
+
+                def rows(value):
+                    if isinstance(value, dict):
+                        value = [{"student_id": s, "record": r} for s, rs in value.items() for r in rs]
+                    return Counter(json.dumps(i, sort_keys=True, ensure_ascii=False, default=str) for i in value or [])
+
+                before, after = rows(old), rows(new)
+                added = [json.loads(raw) for raw in (after - before).elements()]
+                if key == "parent_approvals":
+                    for child in names:
+                        send(key, child, [r for r in added if r["student_id"] == child])
+                else:
+                    send(key, sid, added)
+                if not track:
+                    return
+                for operation, diff in (("removed", before - after), ("added", after - before)):
+                    for raw in diff.elements():
+                        cursor += 1
+                        event = {
+                            "cursor": cursor,
+                            "time": self.last_successful_update,
+                            "dataset": key,
+                            "student_id": sid or None,
+                            "operation": operation,
+                        }
+                        if len(raw.encode()) < 48000:
+                            event["item"] = json.loads(raw)
+                        else:
+                            event["oversize"] = True
+                        history.append(event)
+            elif name in previous.get("source_changes", {}):
+                changes[name] = previous["source_changes"][name]
+
+        for key in enabled_data(self.entry.options):
+            if key == "picture":
+                photos = getattr(self.client, "pictures", {})
+                if isinstance(photos, dict):
+                    hashes = {str(k): sha256(v[0]).digest() for k, v in photos.items() if str(k) in names}
+                    for sid, digest in hashes.items():
+                        if getattr(self, "_photo_hashes", {}).get(sid, digest) != digest:
+                            send(key, sid, [None])
+                    self._photo_hashes = hashes
+                continue
+            if key == "holidays":
+                record("/holidays", previous.get(key), data.get(key), data.get("holidays_status") == "ok")
+            elif key in SHARED_DATA:
+                old, new = previous.get(key, {}), data.get(key, {})
+                field = "by_student" if key == "parent_approvals" else "items"
+                record("/" + key, old.get(field), new.get(field), new.get("status") == "ok")
+            else:
+                for student in data.get("students", []):
+                    sid = str(student["id"])
+                    old = old_groups.get(sid, {})
+                    new = data.get("by_slug", {}).get(student["slug"], {})
+                    if key in STUDENT_RESOURCES:
+                        old = old.get("additional_data", {}).get(key, {})
+                        new = new.get("additional_data", {}).get(key, {})
+                        record(f"{sid}/{key}", old.get("items"), new.get("items"), new.get("status") == "ok")
+                    else:
+                        record(
+                            f"{sid}/{key}", old.get(key), new.get(key), new.get("source_status", {}).get(key) == "ok"
+                        )
+        data["source_changes"] = changes
+        if track:
+            prior = [
+                e for e in previous.get("change_history", []) if f"{e['student_id'] or ''}/{e['dataset']}" in allowed
+            ]
+            keep = []
+            budget = 2_000_000
+            for e in reversed((prior + history)[-250:]):
+                budget -= len(json.dumps(e, ensure_ascii=False, default=str).encode())
+                if budget < 0:
+                    break
+                keep.append(e)
+            data["change_history"] = keep[::-1]
+            data["change_cursor"] = cursor
+            if history:
+                self.hass.bus.async_fire(
+                    "mashov_data_changed", {"entry_id": self.entry.entry_id, "cursor": cursor, "changes": len(history)}
+                )
 
     def _stamp_account_resources(self, data, requested):
         """Record when each requested account resource (other than holidays) last succeeded."""
@@ -1620,6 +1831,7 @@ class MashovCoordinator(DataUpdateCoordinator):
                     if status == "ok":
                         updates[key] = self.last_successful_update
             self._stamp_account_resources(data, requested)
+            self._stamp_changes(previous, data)
             # Holidays come from a separate endpoint that may fail on its own. If it
             # failed, keep the previous holidays (fresh or already cached) and flag
             # them as cached, preserving when they were last actually fetched.
