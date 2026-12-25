@@ -313,7 +313,11 @@ async def test_options_reload_disables_then_restores_existing_entity(hass, mock_
         assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
         await hass.async_block_till_done()
         registry = er.async_get(hass)
-        entity = er.async_entries_for_config_entry(registry, mock_config_entry.entry_id)[0]
+        (entity,) = (
+            item
+            for item in er.async_entries_for_config_entry(registry, mock_config_entry.entry_id)
+            if item.domain == "sensor" and item.unique_id.endswith("_homework")
+        )
         registry.async_update_entity(entity.entity_id, name="My homework")
         for selected in ([], ["homework"]):
             flow = await hass.config_entries.options.async_init(mock_config_entry.entry_id)

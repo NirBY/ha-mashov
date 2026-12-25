@@ -2,7 +2,7 @@
 
 # Mashov — Home Assistant integration (HACS)
 
-Unofficial integration for **משו״ב (Mashov)**. Choose which school data to bring into Home Assistant for each account and school hub.
+Bring **Mashov (משו״ב / משוב)** homework, grades, timetables, attendance and school notices into Home Assistant. Choose data by account, automate alerts by update type and optionally connect an AI assistant via MCP.
 
 Community project; not affiliated with Mashov. [Release notes](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
@@ -44,7 +44,7 @@ GIF times are approximate chapter starts. Enable the corresponding data sources 
 
 Requires **Home Assistant 2025.3 or newer**.
 
-**HACS:** open **HACS → Integrations → ⋯ → Custom repositories**, add `https://github.com/NirBY/ha-mashov` as an **Integration**, install Mashov and restart Home Assistant.
+**Marketplace / HACS** — Open **Settings → Marketplace** on Home Assistant 2026.11 or later, or HACS on older versions. Search for **Mashov**, download the integration and restart Home Assistant. If you use a country filter, include Israel.
 
 **Manual:** copy `custom_components/mashov` to `/config/custom_components/mashov`, then restart Home Assistant.
 

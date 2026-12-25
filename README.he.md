@@ -4,7 +4,7 @@
 
 # משו״ב — אינטגרציה ל־Home Assistant באמצעות HACS
 
-אינטגרציה קהילתית ולא רשמית למשו״ב. בחרו איזה מידע להביא ל־Home Assistant לכל חשבון ומוסד.
+חיבור קהילתי של **משו״ב (משוב / Mashov)** ל־Home Assistant. הציגו שיעורי בית, ציונים, מערכת שעות, נוכחות והודעות מבית הספר. בחרו מקורות לכל חשבון, הגדירו התראות לפי סוג עדכון וחברו עוזר AI דרך MCP לפי בחירתכם.
 
 הפרויקט אינו קשור לחברת משו״ב. [הערות גרסה](RELEASE_NOTES.md) · [יומן שינויים](CHANGELOG.md) · [הנחיות תרומה](CONTRIBUTING.md)
 
@@ -48,7 +48,7 @@
 
 נדרש **Home Assistant 2025.3 ומעלה**.
 
-**HACS:** פתחו **HACS → Integrations → ⋯ → Custom repositories**, הוסיפו `https://github.com/NirBY/ha-mashov` בקטגוריית **Integration**, התקינו את Mashov והפעילו מחדש.
+**Marketplace / HACS** — ב־Home Assistant מגרסה 2026.11 פתחו **הגדרות ← Marketplace**. בגרסאות קודמות פתחו HACS. חפשו **Mashov**, הורידו את האינטגרציה והפעילו מחדש את Home Assistant. אם מופעל סינון מדינות, ודאו שישראל כלולה.
 
 **התקנה ידנית:** העתיקו את `custom_components/mashov` אל `/config/custom_components/mashov` והפעילו מחדש.
 

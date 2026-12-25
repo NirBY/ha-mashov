@@ -118,6 +118,7 @@ If a release has issues:
 Keep VERSION, manifest.json and reporting.VERSION synchronized. Run `ruff check .`,
 `ruff format --check .` and the full test suite. Build mashov.zip from only
 custom_components/mashov, excluding bytecode. The archive contains a mashov/ directory.
+Also publish mashov-hacs.zip with manifest.json at its root for Marketplace and HACS.
 Use RELEASE_NOTES.md as the release body; never include local logs or dataExample.
 CI requires both Python 3.13 and 3.14. Validate the installed release with HA diagnostics,
 a manual refresh for each school, holiday sensor checks and logs after restart.

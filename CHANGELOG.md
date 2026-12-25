@@ -26,7 +26,9 @@ Each selected source has its own Home Assistant event entity. Use `mashov_school
 
 ### Upgrade
 
-Update through HACS and restart Home Assistant. Reconnect MCP clients after changing access so they discover the current tools. The new settings include English, Hebrew, Arabic, Russian and Ukrainian translations.
+Search for **Mashov** in Settings → Marketplace on Home Assistant 2026.11 and later, or in HACS on earlier versions. The catalog now has a dedicated `mashov-hacs.zip` archive. For manual installation, extract `mashov.zip` into `custom_components/`.
+
+Restart Home Assistant after updating. Reconnect MCP clients after changing access so they discover the current tools. The new settings include English, Hebrew, Arabic, Russian and Ukrainian translations.
 
 [Setup and MCP guide](https://github.com/NirBY/ha-mashov/blob/v1.10.0/docs/homework-and-mcp.md) · [מדריך להקמת סוכן בעברית](https://github.com/NirBY/ha-mashov/blob/v1.10.0/docs/mashov-agent-he.md) · [Full changes](https://github.com/NirBY/ha-mashov/compare/v1.9.0...v1.10.0)
 
